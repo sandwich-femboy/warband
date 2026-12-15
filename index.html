@@ -248,6 +248,7 @@
         <h3>战役设置</h3>
         <div class="srow"><b>身份</b><span id="campRoleOpts" class="chips"></span></div>
         <p class="note">皇帝：统管全国军队与金币 · 将军：只带一军，可求援 / 撤退</p>
+        <p class="note">每支部队每回合可攻击 1 次；在己方城市间移动不限次数</p>
         <div class="row" style="margin-top:8px">
           <button class="mini" id="btnCampContinue">继续上次战役</button>
           <button class="mini" id="btnCampClear">清除存档</button>
@@ -2843,6 +2844,7 @@ function startCampaign(role) {
   showCampHud(true);
   updateCampUI();
   campLog('战役开始：你执掌' + CAMP_FACTION.p + '（' + (camp.role === 'emperor' ? '皇帝' : '将军') + '）');
+  campLog('规则：每支部队每回合可攻击 1 次，己方境内移动不限');
   saveCampaign();
 }
 
@@ -2880,7 +2882,7 @@ function updateCampUI() {
   } else {
     const prov = camp.provs[sel.prov];
     $('campArmyName').textContent = sel.name + ' · ' + prov.name + '（' + campProvLabel(prov) + '）' +
-      (sel.moved ? '（已行动）' : '');
+      (sel.moved ? '（已攻击 · 仍可在我方移动）' : '');
     let gtxt = '将领 ' + (sel.gname || '—') + ' · 统率 ' + (sel.lead || 1) + ' · 攻城 ' + (sel.siege || 1) +
       ' · Lv.' + (sel.level || 1);
     if (sel.owner === 'p') {
@@ -2939,7 +2941,7 @@ function renderCampaign() {
 
   for (const p of camp.provs) {
     const rgb = CAMP_RGB[p.owner] || CAMP_RGB.r;
-    const isTarget = targets.indexOf(p.i) >= 0 && !(sel && sel.moved);
+    const isTarget = targets.indexOf(p.i) >= 0 && (p.owner === 'p' || !(sel && sel.moved));
     const isSelProv = sel && sel.prov === p.i;
     if (isTarget) {
       ctx.beginPath();
@@ -3049,14 +3051,13 @@ function campaignClick(e) {
     updateCampUI();
     return;
   }
-  if (sel.moved) { campLog(sel.name + ' 本回合已行动'); return; }
   if (campProvNeighbors(sel.prov).indexOf(pi) < 0) { campLog(sel.name + ' 只能进军相邻城市'); return; }
   if (prov.owner === 'p') {
     sel.prov = pi;
-    sel.moved = true;
     campLog(sel.name + ' 移驻 ' + prov.name);
     updateCampUI();
   } else {
+    if (sel.moved) { campLog(sel.name + ' 本回合已攻击过，不能再次进攻'); return; }
     campOpenAttack(sel, pi);
   }
 }
