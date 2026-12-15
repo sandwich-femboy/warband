@@ -107,7 +107,14 @@
     border: 1px solid rgba(120, 170, 230, .25); border-radius: 10px; padding: 10px 14px; min-width: 280px;
     font-size: 13px; color: #cfd9e8; }
   #campArmyName { font-weight: 700; color: #9fd0ff; margin-bottom: 4px; }
+  #campArmyGeneral { font-size: 12px; color: #ffd166; min-height: 16px; margin-bottom: 2px; }
   #campArmyTroops { font-size: 12px; color: #b6c4d8; min-height: 16px; margin-bottom: 2px; }
+  #campEvent { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 9; max-width: 720px;
+    background: rgba(14, 22, 32, 0.92); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 10px;
+    padding: 8px 16px; text-align: center; font-size: 13px; color: #dfe8f3; pointer-events: none; }
+  #campEvent b { color: #ffd166; margin-right: 8px; }
+  #campEvent i { font-style: normal; color: #9fe6a0; margin-left: 8px; }
+  #campEvent span { color: #a9bdd4; }
   #campPanel .row { margin-top: 8px; gap: 8px; }
   #campPanel .mini { margin-top: 0; }
   #campLogBox { position: fixed; right: 16px; bottom: 16px; z-index: 8; max-width: 380px; font-size: 12px;
@@ -182,6 +189,7 @@
 
 <div id="campPanel" class="hidden">
   <div id="campArmyName">点击地图上的己方部队</div>
+  <div id="campArmyGeneral"></div>
   <div id="campArmyTroops"></div>
   <div class="row">
     <button id="btnRecruit" class="mini">征兵 -30 金</button>
@@ -191,6 +199,7 @@
   </div>
 </div>
 <div id="campLogBox" class="hidden"></div>
+<div id="campEvent" class="hidden"></div>
 <button id="btnCampRetreat" class="mini hidden">请求撤退</button>
 
 <div class="overlay hidden" id="campModal">
@@ -547,7 +556,7 @@ let selected = [];
 let state = 'menu';
 let aiDelay = 2.5, aiT = 0, bannerT = 0, bannerText = '';
 let moveMark = null;
-let battleMods = { speed: 1, arc: 1, fire: 1 };
+let battleMods = { speed: 1, arc: 1, fire: 1, gate: 1 };
 
 /* ==================== 配置 ==================== */
 const TYPE_KEYS = ['inf', 'spear', 'arch', 'cav'];
@@ -825,7 +834,7 @@ function gateDamage(gate, dmg) {
 
 function hitGate(u, gate) {
   if (!gate || gate.destroyed) return;
-  const dmg = u.def.gateDmg !== undefined ? u.def.gateDmg : u.def.dmg * 0.55;
+  const dmg = (u.def.gateDmg !== undefined ? u.def.gateDmg : u.def.dmg * 0.55) * (battleMods.gate || 1);
   gateDamage(gate, dmg);
   u.atkCd = (u.def.cd || 1) * rand(0.9, 1.15);
 }
@@ -847,7 +856,7 @@ function shootGateArrow(u, gate) {
   arrows.push({
     sx: u.x, sy: u.y,
     ex: gate.x + rand(-12, 12), ey: gate.y + rand(-gate.w / 3, gate.w / 3),
-    x: u.x, y: u.y, t: 0, dur: tt, dmg: 9 * (battleMods.fire || 1), team: u.team, gate
+    x: u.x, y: u.y, t: 0, dur: tt, dmg: 9 * (battleMods.fire || 1) * (battleMods.gate || 1), team: u.team, gate
   });
   u.shootCd = u.def.shootCd * rand(0.9, 1.1);
 }
@@ -1093,7 +1102,7 @@ function placeArmy(team) {
 function startBattle() {
   applyStats();
   castle = null; siege = null;
-  battleMods = { speed: 1, arc: 1, fire: 1 };
+  battleMods = { speed: 1, arc: 1, fire: 1, gate: 1 };
   if (config.mode === 'siege') {
     map = generateMap('plain');
     map.forests = map.forests.filter(f => f.x + f.r < 860);
@@ -1342,6 +1351,7 @@ function updateSiegeHUD() {
       if (battleMods.speed !== 1) bits.push('移速×' + battleMods.speed.toFixed(2));
       if (battleMods.arc !== 1) bits.push('射程×' + battleMods.arc.toFixed(2));
       if (battleMods.fire !== 1) bits.push('火箭×' + battleMods.fire.toFixed(2));
+      if (battleMods.gate && battleMods.gate !== 1) bits.push('破门×' + battleMods.gate.toFixed(2));
       if (bits.length) line += ' ｜ ' + bits.join(' ');
       modsEl.textContent = line;
     } else {
@@ -2290,11 +2300,13 @@ const CAMP_WEATHER = {
   sand:  { ch: '沙', name: '沙暴', speed: 0.85, arc: 0.65, fire: 1.0 },
   heat:  { ch: '热', name: '酷热', speed: 0.92, arc: 0.9,  fire: 1.5 }
 };
-const CAMP_SAVE_KEY = 'warband_camp_v4';
+const CAMP_SAVE_KEY = 'warband_camp_v5';
 const CAMP_NAME_A = ['青', '白', '黑', '赤', '金', '银', '铁', '风', '霜', '雷', '雾', '星', '月', '日', '砂', '松', '枫', '桦', '岩', '溪', '雪', '霞', '云', '苍', '幽', '翠', '丹', '玄', '寒', '曦'];
 const CAMP_NAME_B = ['松', '石', '桥', '溪', '林', '山', '原', '湾', '港', '岭', '谷', '岩', '泉', '沙', '柳', '梅', '竹', '莲', '枫', '柏', '鹿', '鹰', '狼', '马', '鸦', '鱼', '龙', '虎', '藤', '苇'];
 const CAMP_NAME_C = ['城', '堡', '镇', '关', '港', '村', '集', '寨', '屯', '庄'];
 const CAMP_AI = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const CAMP_GEN_XING = ['凌', '霍', '白', '风', '叶', '林', '秦', '楚', '燕', '韩', '沈', '顾', '洛', '苏', '谢', '陆', '江', '温', '裴', '卫'];
+const CAMP_GEN_MING = ['霜', '锋', '云', '岳', '川', '然', '青', '岚', '骁', '宁', '雪', '铭', '霄', '澜', '皓', '瑾', '衡', '策', '瑜', '珩'];
 
 let camp = null;
 let campBattle = null;
@@ -2644,10 +2656,20 @@ function genCampaignWorld() {
 
   // 8. 初始军队
   const armies = [];
+  const genUsed = {};
+  const genName = () => {
+    for (let t = 0; t < 100; t++) {
+      const nm = CAMP_GEN_XING[Math.floor(rnd() * CAMP_GEN_XING.length)] + CAMP_GEN_MING[Math.floor(rnd() * CAMP_GEN_MING.length)];
+      if (!genUsed[nm]) { genUsed[nm] = 1; return nm; }
+    }
+    return '无名将';
+  };
   const addArmy = (k, name, provIdx, troops, yours) => {
     armies.push({
       id: armies.length + 1, owner: k, name, prov: provIdx,
-      troops: campCloneTroops(troops), moved: false, yours: !!yours, loyalty: 60
+      troops: campCloneTroops(troops), moved: false, yours: !!yours, loyalty: 60,
+      gname: genName(), lead: 2 + Math.floor(rnd() * 4), siege: 1 + Math.floor(rnd() * 4),
+      level: 1, exp: 0
     });
   };
   addArmy('p', '近卫军', owned.p[0], [{ type: 'inf', n: 12 }, { type: 'arch', n: 8 }, { type: 'cav', n: 3 }], true);
@@ -2761,7 +2783,7 @@ function campToWorld(cx, cy) {
 
 function saveCampaign() {
   if (!camp) return;
-  try { localStorage.setItem(CAMP_SAVE_KEY, JSON.stringify({ v: 3, camp })); } catch (e) {}
+  try { localStorage.setItem(CAMP_SAVE_KEY, JSON.stringify({ v: 4, camp })); } catch (e) {}
 }
 function hasCampaignSave() {
   try { return !!localStorage.getItem(CAMP_SAVE_KEY); } catch (e) { return false; }
@@ -2774,7 +2796,7 @@ function loadCampaign() {
     const raw = localStorage.getItem(CAMP_SAVE_KEY);
     if (!raw) return false;
     const o = JSON.parse(raw);
-    if (!o || o.v !== 3 || !o.camp || !o.camp.provs || !o.camp.armies || !o.camp.tiles || !o.camp.cityAt) return false;
+    if (!o || o.v !== 4 || !o.camp || !o.camp.provs || !o.camp.armies || !o.camp.tiles || !o.camp.cityAt) return false;
     camp = o.camp;
     if (!camp.rel) camp.rel = {};
     camp.sel = null;
@@ -2798,13 +2820,15 @@ function loadCampaign() {
 function startCampaign(role) {
   const w = genCampaignWorld();
   camp = {
-    v: 3,
+    v: 4,
     role: role === 'general' ? 'general' : 'emperor',
     turn: 1, gold: 200, provs: w.provs, armies: w.armies, sel: null, log: [], reinfUsed: false,
     rel: w.rel, tiles: w.tiles, cityAt: w.cityAt, seed: w.seed
   };
   if (camp.role === 'emperor') {
     for (const a of camp.armies) if (a.owner === 'p') a.yours = true;
+  } else {
+    for (const a of camp.armies) if (a.owner === 'p' && a.yours) a.gname = '你';
   }
   campBattle = null; campQueue = []; campProcessing = false; campCfgBackup = null; campAutoAll = false;
   state = 'campaign';
@@ -2833,6 +2857,9 @@ function showCampHud(on) {
     $('siegeHud').classList.add('hidden');
     $('prep').classList.add('hidden');
     $('result').classList.add('hidden');
+  } else {
+    $('campEvent').classList.add('hidden');
+    if (campEventTimer) { clearTimeout(campEventTimer); campEventTimer = null; }
   }
 }
 
@@ -2848,11 +2875,21 @@ function updateCampUI() {
   const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
   if (!sel || campTroopCount(sel.troops) <= 0) {
     $('campArmyName').textContent = '点击地图上的己方部队';
+    $('campArmyGeneral').textContent = '';
     $('campArmyTroops').textContent = '';
   } else {
     const prov = camp.provs[sel.prov];
     $('campArmyName').textContent = sel.name + ' · ' + prov.name + '（' + campProvLabel(prov) + '）' +
-      (sel.moved ? '（已行动）' : '') + (sel.owner === 'p' ? ' · 忠诚 ' + Math.round(sel.loyalty || 60) : '');
+      (sel.moved ? '（已行动）' : '');
+    let gtxt = '将领 ' + (sel.gname || '—') + ' · 统率 ' + (sel.lead || 1) + ' · 攻城 ' + (sel.siege || 1) +
+      ' · Lv.' + (sel.level || 1);
+    if (sel.owner === 'p') {
+      const safe = camp.role === 'general' && sel.yours;
+      gtxt += ' · 忠诚 ' + Math.round(sel.loyalty || 60);
+      if (safe) gtxt += '（亲军）';
+      else if ((sel.loyalty || 60) <= 25) gtxt += ' ⚠ 降到 0 将叛逃';
+    }
+    $('campArmyGeneral').textContent = gtxt;
     $('campArmyTroops').textContent = sel.troops.map(t => TYPES[t.type].name + '×' + t.n).join('  ');
   }
   $('btnRecruit').disabled = !sel || camp.gold < 30;
@@ -3035,7 +3072,7 @@ function campOpenAttack(army, pi) {
   };
   openCampModal(
     '进攻 ' + prov.name + ' · ' + CAMP_FACTION[prov.owner],
-    '我军 ' + campTroopCount(b.atkTroops) + ' 人 ｜ 守军 ' + campTroopCount(b.defTroops) + ' 人（' +
+    '我军 ' + campTroopCount(b.atkTroops) + ' 人（将领 ' + (army.gname || '—') + '）｜ 守军 ' + campTroopCount(b.defTroops) + ' 人（' +
       (defArmy ? defArmy.name : '城防民兵') + '）· ' + campProvLabel(prov) +
       ' 防御 ×' + campTerrDef(prov).toFixed(2),
     () => { army.moved = true; beginCampBattle(b); },
@@ -3046,8 +3083,11 @@ function campOpenAttack(army, pi) {
 
 function campDoAuto(b) {
   const prov = camp.provs[b.provIdx];
-  const atkPow = campPower(b.atkTroops) * rand(0.9, 1.1);
-  const defPow = campPower(b.defTroops) * campTerrDef(prov) * 1.15 * rand(0.9, 1.1);
+  const atkLead = (b.atkArmy && b.atkArmy.lead) || 0;
+  const atkSiege = (b.atkArmy && b.atkArmy.siege) || 0;
+  const defLead = (b.defArmy && b.defArmy.lead) || 0;
+  const atkPow = campPower(b.atkTroops) * (1 + atkLead * 0.03) * rand(0.9, 1.1);
+  const defPow = campPower(b.defTroops) * campTerrDef(prov) * (1 + defLead * 0.03) * (1 - atkSiege * 0.015) * 1.15 * rand(0.9, 1.1);
   const attackerWon = atkPow > defPow;
   const total = atkPow + defPow;
   const atkLoss = attackerWon ? clamp(defPow / total, 0.1, 0.6) : 0.9;
@@ -3067,14 +3107,16 @@ function applyCampBattleResult(attackerWon, atkSurv, defSurv, b) {
   if (b.defOwner === 'p' && b.atkOwner !== 'p' && b.atkOwner !== 'r' && b.atkOwner !== 'n') {
     campSetRel('p', b.atkOwner, campGetRel('p', b.atkOwner) - 10);
   }
-  // 忠诚
+  // 忠诚（胜 +6 / 败 -8）与将领经验
   if (attackerWon) {
-    if (atk.owner === 'p') atk.loyalty = Math.min(100, (atk.loyalty || 60) + 4);
+    if (atk.owner === 'p') atk.loyalty = Math.min(100, (atk.loyalty || 60) + 6);
     if (def && def.owner === 'p') def.loyalty = Math.max(0, (def.loyalty || 60) - 8);
   } else {
-    if (atk.owner === 'p') atk.loyalty = Math.max(0, (atk.loyalty || 60) - 6);
-    if (def && def.owner === 'p') def.loyalty = Math.min(100, (def.loyalty || 60) + 5);
+    if (atk.owner === 'p') atk.loyalty = Math.max(0, (atk.loyalty || 60) - 8);
+    if (def && def.owner === 'p') def.loyalty = Math.min(100, (def.loyalty || 60) + 6);
   }
+  const winArmy = attackerWon ? atk : def;
+  if (winArmy) campArmyGainExp(winArmy, 1);
   if (attackerWon) {
     const oldOwner = prov.owner;
     prov.owner = atk.owner;
@@ -3104,15 +3146,23 @@ function applyCampBattleResult(attackerWon, atkSurv, defSurv, b) {
 function campTerrainBattle(b) {
   const prov = camp.provs[b.provIdx];
   const defTeam = b.playerAttacks ? 'e' : 'p';
-  const mult = Math.min(1.45, campTerrDef(prov));
+  const atkTeam = b.playerAttacks ? 'p' : 'e';
+  const atkLead = (b.atkArmy && b.atkArmy.lead) || 0;
+  const atkSiege = (b.atkArmy && b.atkArmy.siege) || 0;
+  const defLead = (b.defArmy && b.defArmy.lead) || 0;
+  const mult = Math.max(0.7, Math.min(1.45, campTerrDef(prov) * (1 - atkSiege * 0.015) * (1 + defLead * 0.015)));
   for (const sq of squads) {
-    if (sq.team !== defTeam || sq.type === 'ram') continue;
+    if (sq.type === 'ram') continue;
+    if (sq.team !== defTeam && sq.team !== atkTeam) continue;
+    const lead = sq.team === atkTeam ? atkLead : defLead;
+    const hpMult = (sq.team === defTeam ? mult : 1) * (1 + lead * 0.02);
     for (const u of sq.units) {
-      u.maxHp = Math.round(u.maxHp * mult);
+      u.maxHp = Math.round(u.maxHp * hpMult);
       u.hp = u.maxHp;
+      if (lead > 0) u.mul = (u.mul || 1) * (1 + lead * 0.02);
     }
   }
-  const gmult = 1 + 0.12 * (prov.fort || 0);
+  const gmult = Math.max(0.6, (1 + 0.12 * (prov.fort || 0)) * (1 - atkSiege * 0.02));
   for (const g of allGates()) {
     if (g.ladder) continue;
     g.maxHp = Math.round(g.maxHp * gmult);
@@ -3122,6 +3172,7 @@ function campTerrainBattle(b) {
   battleMods.speed = mods.speed;
   battleMods.arc = mods.arc;
   battleMods.fire = mods.fire;
+  battleMods.gate = 1 + atkSiege * 0.03;
 }
 
 function beginCampBattle(b) {
@@ -3268,7 +3319,7 @@ function campNextQueue() {
   const prov = camp.provs[b.provIdx];
   openCampModal(
     '敌军进攻 · ' + prov.name + '（' + campProvLabel(prov) + '）',
-    CAMP_FACTION[b.atkOwner] + ' ' + b.atkArmy.name + '（' + campTroopCount(b.atkTroops) + ' 人）来袭 ｜ 我方守军 ' +
+    CAMP_FACTION[b.atkOwner] + ' ' + b.atkArmy.name + '（将领 ' + (b.atkArmy.gname || '—') + ' · ' + campTroopCount(b.atkTroops) + ' 人）来袭 ｜ 我方守军 ' +
       campTroopCount(b.defTroops) + ' 人' + (campQueue.length > 1 ? ' ｜ 还有 ' + (campQueue.length - 1) + ' 路敌军' : ''),
     () => { campQueue.shift(); beginCampBattle(b); },
     () => { campQueue.shift(); campDoAuto(b); updateCampUI(); campAfterAi(); },
@@ -3301,40 +3352,229 @@ function campUnrestTick() {
   }
 }
 
+/* ---------- 将领 / 忠诚 / 叛逃（规则从简） ---------- */
+function campArmyGainExp(a, n) {
+  if (!a) return;
+  if (a.level == null) a.level = 1;
+  if (a.exp == null) a.exp = 0;
+  a.exp += n;
+  const need = 2 + a.level;
+  if (a.exp >= need && a.level < 6) {
+    a.exp -= need;
+    a.level++;
+    if (a.level % 2 === 0) a.lead = Math.min(10, (a.lead || 1) + 1);
+    else a.siege = Math.min(10, (a.siege || 1) + 1);
+    if (a.owner === 'p') {
+      campLog('将领 ' + (a.gname || '？') + ' 升至 Lv.' + a.level + '（统率 ' + a.lead + ' / 攻城 ' + a.siege + '）');
+    }
+  } else if (a.level >= 6) {
+    a.exp = 0;
+  }
+}
+
 function campLoyaltyTick() {
   for (const a of camp.armies.slice()) {
     if (a.owner !== 'p') continue;
-    if (camp.role === 'general' && a.yours) continue;
     if (a.loyalty == null) a.loyalty = 60;
-    if (a.loyalty < 15 && Math.random() < 0.25) {
-      let to = 'a', best = -999;
-      for (const k of CAMP_AI) {
-        const r = campGetRel('p', k);
-        if (r > best) { best = r; to = k; }
-      }
-      a.owner = to;
+    const safe = camp.role === 'general' && a.yours;
+    if (!safe) a.loyalty -= 3;
+    if (a.loyalty > 100) a.loyalty = 100;
+    if (!safe && a.loyalty <= 0) {
+      a.owner = 'r';
       a.yours = false;
-      a.loyalty = 55;
-      campLog(a.name + ' 哗变，投奔了' + CAMP_FACTION[to] + '！');
-    } else if (a.loyalty < 40) {
-      a.loyalty = Math.min(100, a.loyalty + 2);
+      a.loyalty = 40;
+      const nb = campProvNeighbors(a.prov).filter(j => camp.provs[j].owner !== 'p');
+      if (nb.length) a.prov = nb[Math.floor(Math.random() * nb.length)];
+      else campRemoveArmy(a);
+      campLog('将领 ' + (a.gname || '？') + ' 忠诚归零，率' + a.name + '叛逃落草为寇！');
+      if (camp.sel === a.id) camp.sel = null;
     }
   }
+}
+
+function campSpawnBanditArmy(provIdx) {
+  let base = provIdx;
+  if (base == null) {
+    const rc = camp.provs.filter(p => p.owner === 'r');
+    if (!rc.length) return null;
+    base = rc[Math.floor(Math.random() * rc.length)].i;
+  }
+  const a = {
+    id: camp.armies.length + 1, owner: 'r', name: '流寇·劫掠队', prov: base,
+    troops: [{ type: 'inf', n: 6 }, { type: 'arch', n: 2 }, { type: 'cav', n: 1 }],
+    moved: false, yours: false, loyalty: 50, gname: '匪首', lead: 2, siege: 1, level: 1, exp: 0
+  };
+  camp.armies.push(a);
+  return a;
 }
 
 function campBanditTick() {
   const bands = camp.armies.filter(a => a.owner === 'r' && campTroopCount(a.troops) > 0);
   if (bands.length >= 4) return;
   if (Math.random() > 0.5) return;
-  const rc = camp.provs.filter(p => p.owner === 'r');
-  if (!rc.length) return;
-  const base = rc[Math.floor(Math.random() * rc.length)];
-  camp.armies.push({
-    id: camp.armies.length + 1, owner: 'r', name: '流寇·劫掠队', prov: base.i,
-    troops: [{ type: 'inf', n: 6 }, { type: 'arch', n: 2 }, { type: 'cav', n: 1 }],
-    moved: false, yours: false, loyalty: 50
-  });
-  campLog('流寇从' + base.name + '出动，四处劫掠');
+  const a = campSpawnBanditArmy();
+  if (a) campLog('流寇从' + camp.provs[a.prov].name + '出动，四处劫掠');
+}
+
+/* ---------- 随机事件 ---------- */
+function campRandPlayerArmy(pred) {
+  const list = camp.armies.filter(a => a.owner === 'p' && campTroopCount(a.troops) > 0 && (!pred || pred(a)));
+  return list.length ? list[Math.floor(Math.random() * list.length)] : null;
+}
+function campRemoveSomeTroops(troops, n) {
+  const list = campCloneTroops(troops);
+  let removed = 0;
+  while (removed < n) {
+    const live = list.filter(t => t.n > 0);
+    if (!live.length) break;
+    live[Math.floor(Math.random() * live.length)].n--;
+    removed++;
+  }
+  return list.filter(t => t.n > 0);
+}
+function campLowestLoyaltyArmy() {
+  let best = null;
+  for (const a of camp.armies) {
+    if (a.owner !== 'p' || campTroopCount(a.troops) <= 0) continue;
+    if (!best || (a.loyalty || 60) < (best.loyalty || 60)) best = a;
+  }
+  return best;
+}
+const CAMP_EVENTS = [
+  {
+    name: '大丰收', w: 10, desc: '风调雨顺，各地粮仓充盈。',
+    apply() {
+      const g = 30 + Math.floor(Math.random() * 25);
+      camp.gold = Math.min(9999, camp.gold + g);
+      return '金币 +' + g;
+    }
+  },
+  {
+    name: '旱灾', w: 6, desc: '田里颗粒无收，军饷吃紧。',
+    apply() {
+      const g = Math.min(camp.gold, 25);
+      camp.gold -= g;
+      return '金币 -' + g;
+    }
+  },
+  {
+    name: '遗迹宝藏', w: 5, desc: '斥候在废墟中挖出了旧王朝的金库。',
+    apply() {
+      camp.gold = Math.min(9999, camp.gold + 60);
+      return '金币 +60';
+    }
+  },
+  {
+    name: '流寇四起', w: 7, desc: '荒野中又冒出一支流寇劫掠队。',
+    apply() {
+      const a = campSpawnBanditArmy();
+      return a ? ('流寇出现在 ' + camp.provs[a.prov].name) : '（暂无流寇据点）';
+    }
+  },
+  {
+    name: '义士来投', w: 7, desc: '一群仰慕你的义士前来投军。',
+    apply() {
+      const a = campRandPlayerArmy();
+      if (!a) return '（没有可编入的部队）';
+      campAddTroops(a.troops, 'inf', 4);
+      a.loyalty = Math.min(100, (a.loyalty || 60) + 5);
+      return a.name + ' 兵力 +4，忠诚 +5';
+    }
+  },
+  {
+    name: '军中哗变', w: 5, desc: '欠饷引发不满，士兵怨声载道。',
+    apply() {
+      const a = campLowestLoyaltyArmy();
+      if (!a || (a.loyalty || 60) >= 45) return '（军中稳定，无事发生）';
+      a.loyalty = Math.max(0, (a.loyalty || 60) - 10);
+      a.troops = campRemoveSomeTroops(a.troops, 3);
+      if (!a.troops.length) campRemoveArmy(a);
+      return a.name + ' 忠诚 -10，逃兵 3 人';
+    }
+  },
+  {
+    name: '朝廷赏赐', w: 6, desc: '皇帝心情不错，给各军发了一笔赏钱。',
+    apply() {
+      const list = camp.armies.filter(a => a.owner === 'p');
+      for (const a of list) a.loyalty = Math.min(100, (a.loyalty || 60) + 8);
+      return list.length ? '全军忠诚 +8' : '（你没有军队）';
+    }
+  },
+  {
+    name: '邻国使节', w: 7, desc: '使节远道而来，递上结好书。',
+    apply() {
+      const k = CAMP_AI[Math.floor(Math.random() * CAMP_AI.length)];
+      campSetRel('p', k, campGetRel('p', k) + 15);
+      return '与' + CAMP_FACTION[k] + '关系 +15';
+    }
+  },
+  {
+    name: '边境摩擦', w: 5, desc: '两个邻国因边境摩擦反目。',
+    apply() {
+      const i = Math.floor(Math.random() * CAMP_AI.length);
+      let j = Math.floor(Math.random() * (CAMP_AI.length - 1));
+      if (j >= i) j++;
+      const a = CAMP_AI[i], b = CAMP_AI[j];
+      campSetRel(a, b, campGetRel(a, b) - 20);
+      return CAMP_FACTION[a] + '与' + CAMP_FACTION[b] + '关系 -20';
+    }
+  },
+  {
+    name: '军事演习', w: 6, desc: '各军在演武场操练，将领获益匪浅。',
+    apply() {
+      const a = campRandPlayerArmy();
+      if (!a) return '（没有可操练的部队）';
+      campArmyGainExp(a, 1);
+      return a.name + ' 将领经验 +1';
+    }
+  },
+  {
+    name: '瘟疫', w: 5, desc: '疫病在军中蔓延。',
+    apply() {
+      const a = campRandPlayerArmy();
+      if (!a) return '（没有受影响的部队）';
+      const n = Math.max(1, Math.round(campTroopCount(a.troops) * 0.15));
+      a.troops = campRemoveSomeTroops(a.troops, n);
+      if (!a.troops.length) campRemoveArmy(a);
+      return a.name + ' 损失 ' + n + ' 人';
+    }
+  },
+  {
+    name: '加征税赋', w: 5, desc: '为了筹钱，官府加征了税赋，百姓怨声载道。',
+    apply() {
+      camp.gold = Math.min(9999, camp.gold + 25);
+      const mine = camp.provs.filter(p => p.owner === 'p');
+      if (mine.length) {
+        const p = mine[Math.floor(Math.random() * mine.length)];
+        p.unrest = Math.min(100, (p.unrest || 0) + 15);
+        return '金币 +25，' + p.name + ' 动荡 +15';
+      }
+      return '金币 +25';
+    }
+  }
+];
+let campEventTimer = null;
+function campShowEvent(title, desc, res) {
+  const el = $('campEvent');
+  if (!el) return;
+  el.innerHTML = '<b>' + title + '</b>' + (desc ? '<span>' + desc + '</span>' : '') + (res ? '<i>' + res + '</i>' : '');
+  el.classList.remove('hidden');
+  if (campEventTimer) clearTimeout(campEventTimer);
+  campEventTimer = setTimeout(() => el.classList.add('hidden'), 5200);
+}
+function campEventTick() {
+  if (!camp) return;
+  if (Math.random() > 0.55) return;
+  let total = 0;
+  for (const e of CAMP_EVENTS) total += e.w;
+  let r = Math.random() * total;
+  let ev = CAMP_EVENTS[0];
+  for (const e of CAMP_EVENTS) { r -= e.w; if (r <= 0) { ev = e; break; } }
+  let res = '';
+  try { res = ev.apply() || ''; } catch (err) { res = ''; }
+  campLog('【事件】' + ev.name + (res ? '：' + res : ''));
+  campShowEvent(ev.name, ev.desc, res);
+  saveCampaign();
 }
 
 function campFinishTurn() {
@@ -3361,6 +3601,7 @@ function campFinishTurn() {
   campLoyaltyTick();
   campBanditTick();
   campGrowthTick();
+  campEventTick();
   campLog('第 ' + camp.turn + ' 回合 · 收入 +' + inc + ' 金币');
   saveCampaign();
   updateCampUI();
