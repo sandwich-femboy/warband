@@ -136,6 +136,7 @@
     border: 1px solid rgba(120, 170, 230, .3); border-radius: 7px; padding: 4px 6px; font-size: 12px; font-family: inherit; }
   #campDiplo .note { max-width: 700px; text-align: center; font-size: 12px; color: #8fa3ba; }
   #sMods { font-size: 11px; color: #ffd166; margin-top: 2px; }
+  #sReinf { font-size: 11px; color: #9fe6a0; margin-top: 1px; }
 </style>
 </head>
 <body>
@@ -158,6 +159,7 @@
   <div class="capwrap"><i id="capBar"></i></div>
   <div id="sCapTxt">夺城 0%</div>
   <div id="sMods"></div>
+  <div id="sReinf"></div>
   <div class="row2">
     <button id="btnRam" class="mini">攻城锤 (B)</button>
     <button id="btnFire" class="mini">火箭 (F)</button>
@@ -196,6 +198,7 @@
     <button id="btnReinforce" class="mini">求援</button>
     <button id="btnReward" class="mini">赏赐 -20 金</button>
     <button id="btnPacify" class="mini">安抚 -25 金</button>
+    <button id="btnRepair" class="mini">修城门</button>
   </div>
 </div>
 <div id="campLogBox" class="hidden"></div>
@@ -249,6 +252,7 @@
         <div class="srow"><b>身份</b><span id="campRoleOpts" class="chips"></span></div>
         <p class="note">皇帝：统管全国军队与金币 · 将军：只带一军，可求援 / 撤退</p>
         <p class="note">每支部队每回合可攻击 1 次；在己方城市间移动不限次数</p>
+        <p class="note">攻城战后城门会受损（影响下次防守），可花金币重修</p>
         <div class="row" style="margin-top:8px">
           <button class="mini" id="btnCampContinue">继续上次战役</button>
           <button class="mini" id="btnCampClear">清除存档</button>
@@ -944,11 +948,23 @@ function addReinforce(team, count) {
 }
 
 function spawnReinforcements() {
-  addReinforce(siege.attackerTeam, config.siege.reinfAttack);
-  addReinforce(siege.defenderTeam, config.siege.reinfDefend);
-  if (config.siege.reinfAttack > 0 || config.siege.reinfDefend > 0) {
-    bannerT = 1.4;
-    bannerText = '援 军 抵 达';
+  const na = config.siege.reinfAttack | 0;
+  const nd = config.siege.reinfDefend | 0;
+  let pa = 0, pd = 0;
+  if (na > 0 && countAlive(siege.attackerTeam) < 160) {
+    addReinforce(siege.attackerTeam, na);
+    pa = na;
+  }
+  if (nd > 0 && countAlive(siege.defenderTeam) < 160) {
+    addReinforce(siege.defenderTeam, nd);
+    pd = nd;
+  }
+  if (pa || pd) {
+    const parts = [];
+    if (pa) parts.push((siege.attackerTeam === 'p' ? '我方' : '敌方') + '+' + pa);
+    if (pd) parts.push((siege.defenderTeam === 'p' ? '我方' : '敌方') + '+' + pd);
+    bannerT = 1.6;
+    bannerText = '援军抵达（' + parts.join(' ') + '）';
   }
 }
 
@@ -1016,11 +1032,13 @@ function updateSiege(dt) {
     }
   }
 
-  // 援军
-  siege.reinfT -= dt;
-  if (siege.reinfT <= 0) {
-    siege.reinfT = 60;
-    spawnReinforcements();
+  // 援军（战斗结束前 2 秒内不再刷新，避免白刷）
+  if (siege.timeLeft > 2) {
+    siege.reinfT -= dt;
+    if (siege.reinfT <= 0) {
+      siege.reinfT = 60;
+      spawnReinforcements();
+    }
   }
 
   // 内城夺城进度
@@ -1357,6 +1375,16 @@ function updateSiegeHUD() {
       modsEl.textContent = line;
     } else {
       modsEl.textContent = '';
+    }
+  }
+  const rEl = $('sReinf');
+  if (rEl) {
+    if (siege && (config.siege.reinfAttack > 0 || config.siege.reinfDefend > 0) && siege.timeLeft > 2) {
+      const sec = Math.max(0, Math.ceil(siege.reinfT));
+      rEl.textContent = '援军 ' + String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0') +
+        ' ｜ 攻方 +' + (config.siege.reinfAttack | 0) + ' / 守方 +' + (config.siege.reinfDefend | 0);
+    } else {
+      rEl.textContent = '';
     }
   }
 }
@@ -2882,6 +2910,7 @@ function updateCampUI() {
   } else {
     const prov = camp.provs[sel.prov];
     $('campArmyName').textContent = sel.name + ' · ' + prov.name + '（' + campProvLabel(prov) + '）' +
+      ((prov.gateDmg || 0) > 0 ? ' · 城门完好 ' + Math.max(0, 100 - Math.round(prov.gateDmg)) + '%' : '') +
       (sel.moved ? '（已攻击 · 仍可在我方移动）' : '');
     let gtxt = '将领 ' + (sel.gname || '—') + ' · 统率 ' + (sel.lead || 1) + ' · 攻城 ' + (sel.siege || 1) +
       ' · Lv.' + (sel.level || 1);
@@ -2900,6 +2929,9 @@ function updateCampUI() {
   $('btnReward').classList.toggle('hidden', camp.role !== 'emperor');
   $('btnReward').disabled = !sel || camp.gold < 20;
   $('btnPacify').disabled = !sel || camp.gold < 25;
+  const gd = sel ? (camp.provs[sel.prov].gateDmg || 0) : 0;
+  $('btnRepair').disabled = !sel || gd <= 0 || camp.gold < campRepairCost(gd);
+  $('btnRepair').textContent = '修城门' + (gd > 0 ? ' -' + campRepairCost(gd) + ' 金' : '');
 }
 
 function renderCampaign() {
@@ -3075,7 +3107,8 @@ function campOpenAttack(army, pi) {
     '进攻 ' + prov.name + ' · ' + CAMP_FACTION[prov.owner],
     '我军 ' + campTroopCount(b.atkTroops) + ' 人（将领 ' + (army.gname || '—') + '）｜ 守军 ' + campTroopCount(b.defTroops) + ' 人（' +
       (defArmy ? defArmy.name : '城防民兵') + '）· ' + campProvLabel(prov) +
-      ' 防御 ×' + campTerrDef(prov).toFixed(2),
+      ' 防御 ×' + campTerrDef(prov).toFixed(2) +
+      ((prov.gateDmg || 0) > 0 ? ' ｜ 城门完好 ' + Math.max(0, 100 - Math.round(prov.gateDmg)) + '%' : ''),
     () => { army.moved = true; beginCampBattle(b); },
     () => { army.moved = true; campDoAuto(b); updateCampUI(); checkCampaignEnd(); },
     () => {}
@@ -3088,12 +3121,16 @@ function campDoAuto(b) {
   const atkSiege = (b.atkArmy && b.atkArmy.siege) || 0;
   const defLead = (b.defArmy && b.defArmy.lead) || 0;
   const atkPow = campPower(b.atkTroops) * (1 + atkLead * 0.03) * rand(0.9, 1.1);
-  const defPow = campPower(b.defTroops) * campTerrDef(prov) * (1 + defLead * 0.03) * (1 - atkSiege * 0.015) * 1.15 * rand(0.9, 1.1);
+  const gateFactor = 1 - Math.min(0.25, (prov.gateDmg || 0) * 0.0015);
+  const defPow = campPower(b.defTroops) * campTerrDef(prov) * (1 + defLead * 0.03) * (1 - atkSiege * 0.015) * gateFactor * 1.15 * rand(0.9, 1.1);
   const attackerWon = atkPow > defPow;
   const total = atkPow + defPow;
   const atkLoss = attackerWon ? clamp(defPow / total, 0.1, 0.6) : 0.9;
   const defLoss = attackerWon ? 0.9 : clamp(atkPow / total, 0.1, 0.6);
   applyCampBattleResult(attackerWon, campApplyLoss(b.atkTroops, atkLoss), campApplyLoss(b.defTroops, defLoss), b);
+  // 自动结算也会损伤城门
+  const base = camp.provs[b.provIdx].gateDmg || 0;
+  camp.provs[b.provIdx].gateDmg = Math.min(100, base + (attackerWon ? 35 : 15));
   saveCampaign();
 }
 
@@ -3169,6 +3206,14 @@ function campTerrainBattle(b) {
     g.maxHp = Math.round(g.maxHp * gmult);
     g.hp = g.maxHp;
   }
+  // 上一场攻防留下的城门损伤
+  const gateDmg = clamp((prov.gateDmg || 0) / 100, 0, 0.95);
+  if (gateDmg > 0) {
+    for (const g of allGates()) {
+      if (g.ladder) continue;
+      g.hp = Math.max(1, Math.round(g.maxHp * (1 - gateDmg)));
+    }
+  }
   const mods = campWeatherMods(prov);
   battleMods.speed = mods.speed;
   battleMods.arc = mods.arc;
@@ -3230,6 +3275,19 @@ function campaignBattleDone(winnerTeam, reason) {
   const defSurv = b.playerAttacks ? eSurv : pSurv;
   const attackerWon = b.playerAttacks ? (winnerTeam === 'p') : (winnerTeam === 'e');
   applyCampBattleResult(attackerWon, atkSurv, defSurv, b);
+  // 记录城门损毁（之后可花金币重修）
+  if (castle) {
+    let hp = 0, mx = 0;
+    for (const g of allGates()) {
+      if (g.ladder) continue;
+      hp += Math.max(0, g.hp);
+      mx += g.maxHp || 0;
+    }
+    if (mx > 0) {
+      const gp = camp.provs[b.provIdx];
+      if (gp) gp.gateDmg = Math.round(clamp(1 - hp / mx, 0, 1) * 100);
+    }
+  }
   if (campCfgBackup) {
     config.player = campCfgBackup.player;
     config.enemy = campCfgBackup.enemy;
@@ -3321,7 +3379,8 @@ function campNextQueue() {
   openCampModal(
     '敌军进攻 · ' + prov.name + '（' + campProvLabel(prov) + '）',
     CAMP_FACTION[b.atkOwner] + ' ' + b.atkArmy.name + '（将领 ' + (b.atkArmy.gname || '—') + ' · ' + campTroopCount(b.atkTroops) + ' 人）来袭 ｜ 我方守军 ' +
-      campTroopCount(b.defTroops) + ' 人' + (campQueue.length > 1 ? ' ｜ 还有 ' + (campQueue.length - 1) + ' 路敌军' : ''),
+      campTroopCount(b.defTroops) + ' 人' + ((prov.gateDmg || 0) > 0 ? ' ｜ 城门完好 ' + Math.max(0, 100 - Math.round(prov.gateDmg)) + '%' : '') +
+      (campQueue.length > 1 ? ' ｜ 还有 ' + (campQueue.length - 1) + ' 路敌军' : ''),
     () => { campQueue.shift(); beginCampBattle(b); },
     () => { campQueue.shift(); campDoAuto(b); updateCampUI(); campAfterAi(); },
     () => { campAutoAll = true; campQueue.shift(); campDoAuto(b); updateCampUI(); campAfterAi(); }
@@ -3602,6 +3661,7 @@ function campFinishTurn() {
   campLoyaltyTick();
   campBanditTick();
   campGrowthTick();
+  for (const p of camp.provs) if (p.gateDmg > 0) p.gateDmg = Math.max(0, p.gateDmg - 5);
   campEventTick();
   campLog('第 ' + camp.turn + ' 回合 · 收入 +' + inc + ' 金币');
   saveCampaign();
@@ -3688,6 +3748,24 @@ function campPacify() {
   camp.gold -= 25;
   prov.unrest = Math.max(0, (prov.unrest || 0) - 30);
   campLog('安抚 ' + prov.name + '，动荡 -30（现在 ' + Math.round(prov.unrest) + '）');
+  updateCampUI();
+  saveCampaign();
+}
+
+function campRepairCost(dmg) { return Math.max(10, Math.ceil((dmg || 0) * 0.3)); }
+
+function campRepairGates() {
+  if (!camp || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队'); return; }
+  const prov = camp.provs[sel.prov];
+  const dmg = Math.round(prov.gateDmg || 0);
+  if (dmg <= 0) { campLog(prov.name + ' 城门完好，无需修缮'); return; }
+  const cost = campRepairCost(dmg);
+  if (camp.gold < cost) { campLog('金币不足（修城需 ' + cost + ' 金）'); return; }
+  camp.gold -= cost;
+  prov.gateDmg = 0;
+  campLog(prov.name + ' 城门已重修（花费 ' + cost + ' 金）');
   updateCampUI();
   saveCampaign();
 }
@@ -4071,6 +4149,7 @@ $('btnRecruit').addEventListener('click', campRecruit);
 $('btnReinforce').addEventListener('click', campAskReinforce);
 $('btnReward').addEventListener('click', campReward);
 $('btnPacify').addEventListener('click', campPacify);
+$('btnRepair').addEventListener('click', campRepairGates);
 $('btnDiplo').addEventListener('click', openDiplo);
 $('diploClose').addEventListener('click', closeDiplo);
 $('btnCampContinue').addEventListener('click', () => { loadCampaign(); });
