@@ -1,0 +1,3867 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>列阵 · 战场指挥</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f13; color: #e8eef7;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif; user-select: none; }
+  canvas { position: fixed; inset: 0; display: block; cursor: crosshair; }
+
+  #top { position: fixed; inset: 0 0 auto 0; z-index: 5; pointer-events: none; display: flex;
+    justify-content: space-between; align-items: flex-start; padding: 14px 16px 0; gap: 16px; }
+  #squads { display: flex; flex-direction: column; gap: 6px; pointer-events: auto; }
+  .card { display: flex; align-items: center; gap: 8px; min-width: 190px; padding: 6px 10px;
+    border-radius: 9px; background: rgba(14, 22, 32, .82); border: 1px solid rgba(120, 170, 230, .22);
+    cursor: pointer; font-size: 13px; transition: border-color .1s, background .1s; }
+  .card:hover { border-color: rgba(120, 190, 255, .55); }
+  .card.sel { border-color: #ffd166; background: rgba(38, 34, 18, .85); }
+  .card.dead { opacity: .4; }
+  .card b { width: 18px; height: 18px; border-radius: 5px; background: rgba(90, 169, 255, .25); color: #9fd0ff;
+    display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .card .nm { flex: 1; }
+  .card .cnt { color: #cfe0f5; font-weight: 700; min-width: 26px; text-align: right; }
+  .card .ord { font-size: 11px; color: #7f95ad; min-width: 34px; text-align: right; }
+
+  #enemyInfo { pointer-events: none; text-align: right; font-size: 13px; color: #ffb3ad;
+    padding: 6px 10px; border-radius: 9px; background: rgba(14, 22, 32, .72); border: 1px solid rgba(255, 100, 90, .22); }
+  #enemyInfo b { font-size: 18px; color: #ff6a60; }
+
+  #hint { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 5;
+    font-size: 12px; color: rgba(175, 195, 220, .62); white-space: nowrap; pointer-events: none; }
+
+  .overlay { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 16px;
+    background: radial-gradient(ellipse at center, rgba(8,12,18,.72), rgba(3,5,8,.94)); backdrop-filter: blur(5px); }
+  .overlay.hidden { display: none; }
+  .overlay h1 { margin: 0; font-size: clamp(40px, 8vw, 76px); letter-spacing: .22em; font-weight: 900; }
+  .overlay h1.win { color: #7cf3d4; text-shadow: 0 0 30px rgba(124, 243, 212, .35); }
+  .overlay h1.lose { color: #ff6f6f; }
+  .overlay p { margin: 0; color: #93a7be; font-size: 14px; }
+  .btn { cursor: pointer; border: none; border-radius: 12px; padding: 13px 38px; font-size: 16px; font-weight: 800;
+    letter-spacing: .14em; color: #0e141e; background: linear-gradient(180deg, #ffe08a, #ffbf3f);
+    box-shadow: 0 6px 26px rgba(255, 190, 70, .3); }
+  /* 配置界面 */
+  #setup { gap: 10px; }
+  #setup h1 { font-size: clamp(34px, 6vw, 56px); }
+  .sub2 { color: #8da1b8; font-size: 12px; letter-spacing: .3em; margin: 0; }
+  .setup-wrap { display: flex; gap: 28px; flex-wrap: wrap; justify-content: center; align-items: flex-start; }
+  .setup-col { width: min(430px, 90vw); }
+  .setup-col h3 { margin: 8px 0 6px; font-size: 13px; font-weight: 700; color: #9fd0ff; letter-spacing: .1em; }
+  .total { color: #ffd166; font-weight: 700; margin-left: 8px; font-size: 12px; }
+  .note { font-size: 11px; color: #6f8299; margin: 2px 0 0; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { cursor: pointer; border-radius: 8px; padding: 6px 14px; font-size: 13px; color: #cfe0f5;
+    background: rgba(18, 28, 40, .8); border: 1px solid rgba(120, 170, 230, .3); font-family: inherit; }
+  .chip.on { background: rgba(255, 209, 102, .16); border-color: #ffd166; color: #ffd166; }
+  .army { display: flex; flex-direction: column; gap: 6px; min-height: 26px; }
+  .arow { display: flex; gap: 6px; align-items: center; }
+  .arow select { flex: 1; }
+  .arow select, .arow input, .srow input {
+    background: rgba(10, 16, 24, .9); color: #e8eef7; border: 1px solid rgba(120, 170, 230, .3);
+    border-radius: 7px; padding: 5px 8px; font-size: 13px; font-family: inherit; outline: none; }
+  .arow input { width: 64px; text-align: center; }
+  .arow .x { cursor: pointer; background: rgba(255, 90, 80, .14); color: #ff8a80;
+    border: 1px solid rgba(255, 90, 80, .35); border-radius: 7px; width: 30px; height: 30px; font-size: 14px; }
+  .mini { cursor: pointer; margin-top: 6px; padding: 6px 12px; font-size: 12px; border-radius: 8px; color: #9fd0ff;
+    background: rgba(90, 169, 255, .1); border: 1px dashed rgba(120, 180, 255, .45); font-family: inherit; }
+  .srow { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; color: #b6c4d8; }
+  .srow b { width: 54px; color: #ffd166; font-size: 13px; }
+  .srow label { display: flex; align-items: center; gap: 3px; }
+  .srow input { width: 62px; text-align: center; }
+  .row { display: flex; gap: 12px; align-items: center; }
+  .btn.ghost { background: rgba(255,255,255,.08); color: #d6e2f2; box-shadow: none; border: 1px solid rgba(255,255,255,.18); }
+  .hidden { display: none !important; }
+  #siegeHud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 6; text-align: center;
+    pointer-events: none; background: rgba(14, 22, 32, .82); border: 1px solid rgba(255, 170, 90, .28);
+    border-radius: 10px; padding: 6px 14px; min-width: 240px; }
+  .srow2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: #cfd9e8; gap: 16px; }
+  #sTime { font-size: 18px; font-weight: 800; color: #ffd166; letter-spacing: .06em; }
+  .capwrap { height: 8px; background: rgba(255,255,255,.1); border-radius: 4px; overflow: hidden; margin: 4px 0 2px; }
+  .capwrap i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #5aa9ff, #ffd166); border-radius: 4px; }
+  #sCapTxt { font-size: 11px; color: #9fb0c6; }
+  .row2 { display: flex; gap: 8px; justify-content: center; pointer-events: auto; margin-top: 5px; }
+  .row2 .mini { margin-top: 0; font-size: 11px; padding: 4px 10px; }
+  .row2 .mini:disabled { opacity: .35; cursor: default; }
+  .row2 { flex-wrap: wrap; }
+  #prep h2 { margin: 0; font-size: 30px; letter-spacing: .2em; color: #ffd166; }
+  #prep .note { font-size: 13px; color: #9fb0c6; max-width: 640px; text-align: center; margin: 0; }
+  #prep .row .btn { padding: 11px 30px; font-size: 15px; }
+  #prep .btn:disabled { opacity: .35; cursor: default; }
+  #timeBox { position: fixed; right: 16px; top: 72px; z-index: 6; display: flex; align-items: center; gap: 6px;
+    background: rgba(14, 22, 32, .82); border: 1px solid rgba(120, 170, 230, .25); border-radius: 9px;
+    padding: 4px 8px; font-size: 13px; color: #cfe0f5; }
+  #timeBox .tbtn { cursor: pointer; width: 26px; height: 24px; border-radius: 6px;
+    border: 1px solid rgba(120, 170, 230, .35); background: rgba(90, 169, 255, .12);
+    color: #cfe0f5; font-size: 15px; line-height: 1; font-family: inherit; }
+  #timeBox .tbtn:hover { background: rgba(90, 169, 255, .28); }
+  #timeLabel { min-width: 34px; text-align: center; font-weight: 700; color: #ffd166; }
+  /* 战役（国家乱战） */
+  #campHud { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 8; display: flex;
+    gap: 16px; align-items: center; background: rgba(14, 22, 32, .88); border: 1px solid rgba(120, 170, 230, .28);
+    border-radius: 10px; padding: 8px 16px; font-size: 13px; color: #cfd9e8; }
+  #campHud .mini { margin-top: 0; }
+  #campPanel { position: fixed; left: 16px; bottom: 16px; z-index: 8; background: rgba(14, 22, 32, .88);
+    border: 1px solid rgba(120, 170, 230, .25); border-radius: 10px; padding: 10px 14px; min-width: 280px;
+    font-size: 13px; color: #cfd9e8; }
+  #campArmyName { font-weight: 700; color: #9fd0ff; margin-bottom: 4px; }
+  #campArmyTroops { font-size: 12px; color: #b6c4d8; min-height: 16px; margin-bottom: 2px; }
+  #campPanel .row { margin-top: 8px; gap: 8px; }
+  #campPanel .mini { margin-top: 0; }
+  #campLogBox { position: fixed; right: 16px; bottom: 16px; z-index: 8; max-width: 380px; font-size: 12px;
+    color: #9fb0c6; text-align: right; line-height: 1.6; pointer-events: none; }
+  #btnCampRetreat { position: fixed; bottom: 60px; left: 50%; transform: translateX(-50%); z-index: 8; }
+  #campModal h2 { margin: 0; font-size: 26px; color: #ffd166; letter-spacing: .1em; }
+  #campModal .note { font-size: 14px; color: #cfd9e8; max-width: 660px; text-align: center; }
+  #campEnd p { font-size: 15px; color: #cfd9e8; }
+  #campDiplo h2 { margin: 0; font-size: 26px; color: #ffd166; letter-spacing: .14em; }
+  #campDiplo #diploRows { display: grid; grid-template-columns: repeat(2, minmax(320px, 1fr)); gap: 8px;
+    max-height: 56vh; overflow-y: auto; padding-right: 4px; }
+  #campDiplo .diplo-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0;
+    background: rgba(14, 22, 32, .82); border: 1px solid rgba(120, 170, 230, .24);
+    border-radius: 10px; padding: 8px 12px; font-size: 12px; color: #cfd9e8; }
+  #campDiplo .diplo-row b { color: #ffd166; }
+  #campDiplo .diplo-row span { flex: 1; color: #9fb0c6; min-width: 90px; }
+  #campDiplo .diplo-row .mini { margin-top: 0; }
+  #campDiplo .diplo-row select { margin: 0 4px 0 0; background: rgba(10, 16, 24, .9); color: #e8eef7;
+    border: 1px solid rgba(120, 170, 230, .3); border-radius: 7px; padding: 4px 6px; font-size: 12px; font-family: inherit; }
+  #campDiplo .note { max-width: 700px; text-align: center; font-size: 12px; color: #8fa3ba; }
+  #sMods { font-size: 11px; color: #ffd166; margin-top: 2px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="top">
+  <div id="squads"></div>
+  <div id="enemyInfo">敌军 <b id="enemyCnt">0</b></div>
+</div>
+<div id="hint">左键 / 1-8 选部队 · 右键移动 · 空格 冲锋 · H 固守 · Tab 切换 · 0 全选 · 攻城: B 锤 / F 火箭 / G 云梯 / T 投石机 · -/+ 时间倍率 · R 重开</div>
+
+<div id="timeBox">
+  <button id="btnTimeSlow" class="tbtn" title="减速">−</button>
+  <span id="timeLabel">×1</span>
+  <button id="btnTimeFast" class="tbtn" title="加速">+</button>
+</div>
+
+<div id="siegeHud" class="hidden">
+  <div class="srow2"><span id="sSide">你：攻方</span><span id="sTime">03:00</span></div>
+  <div class="capwrap"><i id="capBar"></i></div>
+  <div id="sCapTxt">夺城 0%</div>
+  <div id="sMods"></div>
+  <div class="row2">
+    <button id="btnRam" class="mini">攻城锤 (B)</button>
+    <button id="btnFire" class="mini">火箭 (F)</button>
+    <button id="btnLadder" class="mini">云梯 (G)</button>
+    <button id="btnCat" class="mini">投石机 (T)</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="prep">
+  <h2>战 前 密 探</h2>
+  <p class="note" id="prepInfo">敌军情报：未知（派侦察兵可获取）</p>
+  <div class="row">
+    <button class="btn" id="btnScout">侦察</button>
+    <button class="btn" id="btnAssassin">刺杀</button>
+  </div>
+  <p class="note" id="prepLeft">剩余行动 3 次</p>
+  <p class="note" id="prepLog">尚未行动</p>
+  <button class="btn ghost" id="btnSiegeGo">开始攻城</button>
+</div>
+
+<div id="campHud" class="hidden">
+  <span id="campTurn">第 1 回合</span>
+  <span id="campGold">金币 200</span>
+  <span id="campLand">领土 6/50</span>
+  <span id="campRole">皇帝</span>
+  <button id="btnDiplo" class="mini">外交</button>
+  <button id="btnEndTurn" class="mini">结束回合</button>
+</div>
+
+<div id="campPanel" class="hidden">
+  <div id="campArmyName">点击地图上的己方部队</div>
+  <div id="campArmyTroops"></div>
+  <div class="row">
+    <button id="btnRecruit" class="mini">征兵 -30 金</button>
+    <button id="btnReinforce" class="mini">求援</button>
+    <button id="btnReward" class="mini">赏赐 -20 金</button>
+    <button id="btnPacify" class="mini">安抚 -25 金</button>
+  </div>
+</div>
+<div id="campLogBox" class="hidden"></div>
+<button id="btnCampRetreat" class="mini hidden">请求撤退</button>
+
+<div class="overlay hidden" id="campModal">
+  <h2 id="campModalTitle">进攻</h2>
+  <p class="note" id="campModalDesc"></p>
+  <div class="row">
+    <button class="btn" id="campBtnFight">亲自指挥</button>
+    <button class="btn ghost" id="campBtnAuto">自动结算</button>
+    <button class="btn ghost" id="campBtnCancel">取消</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="campEnd">
+  <h1 id="campEndTitle" class="win">统 一 大 陆</h1>
+  <p id="campEndSub"></p>
+  <div class="row">
+    <button class="btn" id="campEndAgain">再来一局</button>
+    <button class="btn ghost" id="campEndMenu">回到配置</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="campDiplo">
+  <h2>外 交</h2>
+  <div id="diploRows"></div>
+  <p class="note">关系 ≥60 结盟 · ≥15 停战 · &lt;0 敌视（会进攻你）· 送礼 40 金 +25 · 挑拨 50 金 -35</p>
+  <button class="btn ghost" id="diploClose">关闭</button>
+</div>
+
+<div class="overlay" id="setup">
+  <h1>列 阵</h1>
+  <p class="sub2">战前配置 · 自由搭配</p>
+  <div class="setup-wrap">
+    <div class="setup-col">
+      <h3>模式</h3>
+      <div id="modeOpts" class="chips"></div>
+      <div id="siegeOpts" class="hidden">
+        <h3>攻城设置</h3>
+        <div class="srow"><b>我方</b><span id="sideOpts" class="chips"></span></div>
+        <div class="srow"><label>守城(秒)<input id="sHoldTime" type="number" min="30" max="900"></label>
+          <label>城门<input id="sGates" type="number" min="2" max="4"></label></div>
+        <div class="srow"><label>攻方援军/分<input id="sReinfAtk" type="number" min="0" max="50"></label>
+          <label>守方援军/分<input id="sReinfDef" type="number" min="0" max="50"></label></div>
+        <p class="note">攻方：破门夺内城 · 守方：撑到计时结束</p>
+      </div>
+      <div id="campOpts" class="hidden">
+        <h3>战役设置</h3>
+        <div class="srow"><b>身份</b><span id="campRoleOpts" class="chips"></span></div>
+        <p class="note">皇帝：统管全国军队与金币 · 将军：只带一军，可求援 / 撤退</p>
+        <div class="row" style="margin-top:8px">
+          <button class="mini" id="btnCampContinue">继续上次战役</button>
+          <button class="mini" id="btnCampClear">清除存档</button>
+        </div>
+      </div>
+      <h3>地图</h3>
+      <div id="mapOpts" class="chips"></div>
+      <h3>兵种参数</h3>
+      <div id="typeEditor"></div>
+      <p class="note">数值双方通用</p>
+    </div>
+    <div class="setup-col">
+      <h3>我方部队 <span id="pTotal" class="total"></span></h3>
+      <div id="pArmy" class="army"></div>
+      <button class="mini" id="pAdd">+ 添加部队</button>
+      <h3>敌方部队 <span id="eTotal" class="total"></span></h3>
+      <div id="eArmy" class="army"></div>
+      <button class="mini" id="eAdd">+ 添加部队</button>
+    </div>
+  </div>
+  <div class="row">
+    <button class="btn" id="btnGo">开始战斗</button>
+    <button class="btn ghost" id="btnRandCfg">随机配置</button>
+  </div>
+  <p class="note" id="setupTip">最多 8 支部队 · 每支 1~24 人</p>
+</div>
+
+<div class="overlay hidden" id="result">
+  <h1 id="resTitle" class="win">胜 利</h1>
+  <p id="resSub"></p>
+  <div class="row">
+    <button class="btn" id="btnAgain">再战一场</button>
+    <button class="btn ghost" id="btnCfg">重新配置</button>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ==================== 基础 ==================== */
+const $ = id => document.getElementById(id);
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+const WW = 1600, WH = 900;          // 战场世界尺寸
+
+const canvas = $('c');
+const ctx = canvas.getContext('2d');
+let CW = window.innerWidth, CH = window.innerHeight, DPR = 1;
+let view = { s: 1, ox: 0, oy: 0 };
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  CW = window.innerWidth; CH = window.innerHeight;
+  canvas.width = Math.floor(CW * DPR); canvas.height = Math.floor(CH * DPR);
+  canvas.style.width = CW + 'px'; canvas.style.height = CH + 'px';
+  const s = Math.min(CW / WW, CH / WH);
+  view = { s, ox: (CW - WW * s) / 2, oy: (CH - WH * s) / 2 };
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ==================== 地形 ==================== */
+const TERRAIN = {
+  grass:  { name: '草地', speed: 1 },
+  forest: { name: '森林', speed: 0.68, cavSpeed: 0.42 },
+  hill:   { name: '高地', speed: 0.85, dmg: 1.14, arcRange: 1.16 },
+  river:  { name: '河流', speed: 0.38, cavSpeed: 0.18 },
+  bridge: { name: '桥',   speed: 1 }
+};
+
+let map = null;
+let terrainCanvas = null;
+
+function riverXAt(pts, y) {
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (y >= a.y && y <= b.y) {
+      const k = (y - a.y) / (b.y - a.y || 1);
+      return a.x + (b.x - a.x) * k;
+    }
+  }
+  return pts[0].x;
+}
+
+const MAP_MODES = [
+  { id: 'random', name: '随机' },
+  { id: 'river', name: '河谷' },
+  { id: 'forest', name: '密林' },
+  { id: 'hills', name: '丘陵' },
+  { id: 'plain', name: '平原' }
+];
+
+function generateMap(mode) {
+  mode = mode || 'random';
+  if (mode === 'random') {
+    mode = ['river', 'forest', 'hills', 'plain'][Math.floor(Math.random() * 4)];
+  }
+  const m = { forests: [], hills: [], river: null, bridge: null };
+
+  const nearRiver = (x, y) => {
+    if (!m.river) return false;
+    const p = m.river.pts;
+    for (let i = 0; i < p.length - 1; i++) {
+      if (distSeg(x, y, p[i].x, p[i].y, p[i + 1].x, p[i + 1].y) < m.river.width + 20) return true;
+    }
+    return false;
+  };
+
+  const addForest = (minR, maxR) => {
+    for (let t = 0; t < 16; t++) {
+      const r = rand(minR, maxR);
+      const x = rand(120, WW - 120), y = rand(110, WH - 110);
+      if (nearRiver(x, y)) continue;
+      if (x < 420 && Math.abs(y - WH * 0.5) < 400) continue;
+      if (x > WW - 420 && Math.abs(y - WH * 0.5) < 400) continue;
+      let ok = true;
+      for (const f of m.forests) if (Math.hypot(f.x - x, f.y - y) < f.r + r * 0.6) { ok = false; break; }
+      for (const h of m.hills) if (Math.hypot(h.x - x, h.y - y) < h.r + r * 0.4) { ok = false; break; }
+      if (!ok) continue;
+      m.forests.push({ x, y, r });
+      return;
+    }
+  };
+
+  const addHill = () => {
+    for (let t = 0; t < 16; t++) {
+      const r = rand(80, 150);
+      const x = rand(160, WW - 160), y = rand(130, WH - 130);
+      if (x < 380 || x > WW - 380) continue;
+      if (nearRiver(x, y)) continue;
+      let ok = true;
+      for (const h of m.hills) if (Math.hypot(h.x - x, h.y - y) < h.r + r) { ok = false; break; }
+      for (const f of m.forests) if (Math.hypot(f.x - x, f.y - y) < f.r + r * 0.4) { ok = false; break; }
+      if (!ok) continue;
+      m.hills.push({ x, y, r });
+      return;
+    }
+  };
+
+  if (mode === 'river') {
+    const rx = rand(WW * 0.42, WW * 0.58);
+    const pts = [];
+    for (let i = 0; i <= 6; i++) {
+      pts.push({ x: rx + Math.sin(i * 1.35 + Math.random() * 2) * rand(20, 60), y: WH * i / 6 });
+    }
+    m.river = { pts, width: 52 };
+    const by = rand(WH * 0.36, WH * 0.64);
+    m.bridge = { x: riverXAt(pts, by), y: by, w: 140, h: 52 };
+    for (let i = 0; i < 3; i++) addForest(70, 125);
+    for (let i = 0; i < 2; i++) addHill();
+  } else if (mode === 'forest') {
+    for (let i = 0; i < 6; i++) addForest(80, 150);
+    addHill();
+  } else if (mode === 'hills') {
+    for (let i = 0; i < 5; i++) addHill();
+    addForest(70, 110);
+  } else {
+    for (let i = 0; i < 2; i++) addForest(60, 95);
+  }
+  return m;
+}
+
+function distSeg(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay;
+  const l2 = dx * dx + dy * dy;
+  let t = l2 > 1e-9 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+function terrainAt(x, y) {
+  if (!map) return 'grass';
+  if (map.bridge) {
+    const b = map.bridge;
+    if (Math.abs(x - b.x) < b.w / 2 && Math.abs(y - b.y) < b.h / 2) return 'bridge';
+  }
+  if (map.river) {
+    const p = map.river.pts;
+    let dm = 1e9;
+    for (let i = 0; i < p.length - 1; i++) {
+      const d = distSeg(x, y, p[i].x, p[i].y, p[i + 1].x, p[i + 1].y);
+      if (d < dm) dm = d;
+    }
+    if (dm < map.river.width / 2) return 'river';
+  }
+  for (const h of map.hills) if ((x - h.x) * (x - h.x) + (y - h.y) * (y - h.y) < h.r * h.r) return 'hill';
+  for (const f of map.forests) if ((x - f.x) * (x - f.x) + (y - f.y) * (y - f.y) < f.r * f.r) return 'forest';
+  return 'grass';
+}
+
+function buildTerrain() {
+  terrainCanvas = document.createElement('canvas');
+  terrainCanvas.width = WW; terrainCanvas.height = WH;
+  const g = terrainCanvas.getContext('2d');
+
+  const grd = g.createLinearGradient(0, 0, WW, WH);
+  grd.addColorStop(0, '#3d5b34');
+  grd.addColorStop(0.55, '#37522e');
+  grd.addColorStop(1, '#2d4526');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, WW, WH);
+
+  // 草纹
+  for (let i = 0; i < 1100; i++) {
+    g.fillStyle = Math.random() < 0.5 ? 'rgba(78,114,64,0.35)' : 'rgba(22,42,20,0.32)';
+    g.beginPath(); g.arc(Math.random() * WW, Math.random() * WH, rand(0.6, 2.0), 0, TAU); g.fill();
+  }
+
+  // 丘陵
+  for (const h of map.hills) {
+    const hg = g.createRadialGradient(h.x, h.y, h.r * 0.15, h.x, h.y, h.r);
+    hg.addColorStop(0, 'rgba(168,170,96,0.45)');
+    hg.addColorStop(0.7, 'rgba(140,146,80,0.22)');
+    hg.addColorStop(1, 'rgba(120,126,70,0)');
+    g.fillStyle = hg;
+    g.beginPath(); g.arc(h.x, h.y, h.r, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(208,210,140,0.16)';
+    g.lineWidth = 2;
+    for (let k = 0.35; k < 1; k += 0.22) {
+      g.beginPath(); g.arc(h.x, h.y, h.r * k, 0, TAU); g.stroke();
+    }
+  }
+
+  // 森林
+  for (const f of map.forests) {
+    g.fillStyle = 'rgba(20,42,24,0.8)';
+    g.beginPath(); g.arc(f.x, f.y, f.r, 0, TAU); g.fill();
+    const n = Math.floor(f.r * 0.55);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU, rr = Math.sqrt(Math.random()) * f.r * 0.94;
+      const tx = f.x + Math.cos(a) * rr, ty = f.y + Math.sin(a) * rr;
+      g.fillStyle = 'rgba(14,32,18,0.9)';
+      g.beginPath(); g.arc(tx, ty, rand(4, 7.5), 0, TAU); g.fill();
+      g.fillStyle = 'rgba(46,82,48,0.65)';
+      g.beginPath(); g.arc(tx - 1.5, ty - 2, rand(1.5, 2.6), 0, TAU); g.fill();
+    }
+  }
+
+  // 河流
+  if (map.river) {
+    const drawLine = (width, style) => {
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      g.strokeStyle = style; g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(map.river.pts[0].x, map.river.pts[0].y);
+      for (const p of map.river.pts) g.lineTo(p.x, p.y);
+      g.stroke();
+    };
+    drawLine(map.river.width + 12, 'rgba(26,42,48,0.85)');
+    drawLine(map.river.width, '#2d5872');
+    drawLine(map.river.width * 0.55, 'rgba(72,140,172,0.5)');
+    drawLine(map.river.width * 0.2, 'rgba(140,200,225,0.28)');
+  }
+
+  // 桥
+  if (map.bridge) {
+    const b = map.bridge;
+    g.fillStyle = '#6f4c2c';
+    g.fillRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+    g.strokeStyle = 'rgba(40,26,12,0.75)'; g.lineWidth = 2;
+    g.strokeRect(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h);
+    g.strokeStyle = 'rgba(40,26,12,0.5)'; g.lineWidth = 2;
+    for (let x = b.x - b.w / 2 + 12; x < b.x + b.w / 2; x += 13) {
+      g.beginPath(); g.moveTo(x, b.y - b.h / 2 + 3); g.lineTo(x, b.y + b.h / 2 - 3); g.stroke();
+    }
+    g.strokeStyle = 'rgba(220,200,150,0.35)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(b.x - b.w / 2, b.y - b.h / 2); g.lineTo(b.x + b.w / 2, b.y - b.h / 2); g.stroke();
+    g.beginPath(); g.moveTo(b.x - b.w / 2, b.y + b.h / 2); g.lineTo(b.x + b.w / 2, b.y + b.h / 2); g.stroke();
+  }
+}
+
+/* ==================== 兵种 ==================== */
+const TYPES = {
+  inf:   { name: '步兵',   hp: 100, speed: 60,  range: 17, dmg: 12, cd: 0.95, files: 4 },
+  spear: { name: '长矛兵', hp: 95,  speed: 54,  range: 25, dmg: 13, cd: 1.10, files: 4, antiCav: 2.0 },
+  arch:  { name: '弓兵',   hp: 70,  speed: 56,  range: 14, dmg: 5,  cd: 1.40, files: 5,
+           ranged: true, shootRange: 390, shootDmg: 15, shootCd: 2.3 },
+  cav:   { name: '骑兵',   hp: 140, speed: 105, range: 20, dmg: 17, cd: 1.05, files: 3, cav: true },
+  ram:   { name: '攻城锤', hp: 320, speed: 34,  range: 30, dmg: 0,  cd: 1.15, files: 1, gateDmg: 46, noMelee: true }
+};
+
+function makeSlots(n, type) {
+  const def = TYPES[type];
+  const files = def.files || 4;
+  const rows = Math.ceil(n / files);
+  const rowGap = 20, fileGap = 22;
+  const arr = [];
+  for (let r = 0; r < rows; r++) {
+    const nInRow = Math.min(files, n - r * files);
+    for (let f = 0; f < nInRow; f++) {
+      arr.push({
+        d: (r - (rows - 1) / 2) * rowGap,
+        s: (f - (nInRow - 1) / 2) * fileGap
+      });
+    }
+  }
+  return arr;
+}
+
+/* ==================== 状态 ==================== */
+let squads = [], arrows = [], particles = [], markers = [];
+let selected = [];
+let state = 'menu';
+let aiDelay = 2.5, aiT = 0, bannerT = 0, bannerText = '';
+let moveMark = null;
+let battleMods = { speed: 1, arc: 1, fire: 1 };
+
+/* ==================== 配置 ==================== */
+const TYPE_KEYS = ['inf', 'spear', 'arch', 'cav'];
+const DEFAULT_CONFIG = {
+  map: 'random',
+  mode: 'field',
+  siege: { side: 'attack', holdTime: 180, gates: 3, reinfAttack: 6, reinfDefend: 5 },
+  camp: { role: 'emperor' },
+  player: [
+    { type: 'inf', n: 12 },
+    { type: 'spear', n: 10 },
+    { type: 'arch', n: 8 },
+    { type: 'cav', n: 6 }
+  ],
+  enemy: [
+    { type: 'inf', n: 11 },
+    { type: 'spear', n: 9 },
+    { type: 'arch', n: 7 },
+    { type: 'cav', n: 5 }
+  ],
+  stats: {
+    inf:   { hp: 100, dmg: 12, speed: 60,  range: 17 },
+    spear: { hp: 95,  dmg: 13, speed: 54,  range: 25 },
+    arch:  { hp: 70,  dmg: 15, speed: 56,  range: 390 },
+    cav:   { hp: 140, dmg: 17, speed: 105, range: 20 }
+  }
+};
+function cloneCfg() { return JSON.parse(JSON.stringify(DEFAULT_CONFIG)); }
+let config = cloneCfg();
+const armyOf = team => team === 'p' ? config.player : config.enemy;
+
+function sanitizeCfg(c) {
+  const out = cloneCfg();
+  if (!c || typeof c !== 'object') return out;
+  if (MAP_MODES.some(mm => mm.id === c.map)) out.map = c.map;
+  if (c.mode === 'field' || c.mode === 'siege') out.mode = c.mode;
+  if (c.mode === 'campaign') out.mode = 'campaign';
+  if (c.camp && (c.camp.role === 'emperor' || c.camp.role === 'general')) out.camp.role = c.camp.role;
+  if (c.siege && typeof c.siege === 'object') {
+    const s = c.siege;
+    if (s.side === 'attack' || s.side === 'defend') out.siege.side = s.side;
+    if (s.holdTime > 0) out.siege.holdTime = clamp(s.holdTime | 0, 30, 900);
+    if (s.gates > 0) out.siege.gates = clamp(s.gates | 0, 2, 4);
+    if (s.reinfAttack >= 0) out.siege.reinfAttack = clamp(s.reinfAttack | 0, 0, 50);
+    if (s.reinfDefend >= 0) out.siege.reinfDefend = clamp(s.reinfDefend | 0, 0, 50);
+  }
+  for (const key of ['player', 'enemy']) {
+    if (Array.isArray(c[key])) {
+      out[key] = c[key]
+        .filter(r => r && TYPE_KEYS.indexOf(r.type) >= 0)
+        .slice(0, 8)
+        .map(r => ({ type: r.type, n: clamp(r.n | 0, 1, 24) }));
+    }
+  }
+  if (c.stats) {
+    for (const k of TYPE_KEYS) {
+      const s = c.stats[k];
+      if (!s) continue;
+      for (const f of ['hp', 'dmg', 'speed', 'range']) {
+        const v = s[f] | 0;
+        if (v > 0) out.stats[k][f] = clamp(v, 1, 9999);
+      }
+    }
+    // 旧版默认速度迁移到新默认值（未自定义过的才迁移）
+    const oldSpeed = { inf: 88, spear: 80, arch: 82, cav: 150 };
+    const newSpeed = { inf: 60, spear: 54, arch: 56, cav: 105 };
+    for (const k of TYPE_KEYS) {
+      if (out.stats[k].speed === oldSpeed[k]) out.stats[k].speed = newSpeed[k];
+    }
+  }
+  return out;
+}
+function loadConfig() {
+  try {
+    const raw = localStorage.getItem('warband_cfg_v1');
+    if (raw) config = sanitizeCfg(JSON.parse(raw));
+  } catch (e) {}
+}
+function saveConfig() {
+  try { localStorage.setItem('warband_cfg_v1', JSON.stringify(config)); } catch (e) {}
+}
+function applyStats() {
+  for (const k of TYPE_KEYS) {
+    const s = config.stats[k];
+    if (!s) continue;
+    TYPES[k].hp = clamp(s.hp | 0, 1, 9999);
+    TYPES[k].speed = clamp(s.speed | 0, 1, 9999);
+    if (k === 'arch') {
+      TYPES[k].shootDmg = clamp(s.dmg | 0, 1, 9999);
+      TYPES[k].shootRange = clamp(s.range | 0, 30, 2000);
+    } else {
+      TYPES[k].dmg = clamp(s.dmg | 0, 1, 9999);
+      TYPES[k].range = clamp(s.range | 0, 5, 400);
+    }
+  }
+}
+
+function makeSquad(team, type, n, x, y, facing) {
+  const def = TYPES[type];
+  const slots = makeSlots(n, type);
+  const sq = {
+    team, type, def, units: [],
+    order: 'hold', tx: x, ty: y, cx: x, cy: y, facing,
+    ax: x, ay: y,
+    radius: 0
+  };
+  let maxR = 0;
+  for (let i = 0; i < n; i++) {
+    const sl = slots[i];
+    maxR = Math.max(maxR, Math.hypot(sl.d, sl.s));
+    const wx = x + Math.cos(facing) * sl.d - Math.sin(facing) * sl.s;
+    const wy = y + Math.sin(facing) * sl.d + Math.cos(facing) * sl.s;
+    sq.units.push({
+      sq, team, type, def, slot: sl,
+      x: wx, y: wy, vx: 0, vy: 0,
+      hp: def.hp, maxHp: def.hp,
+      morale: 100,
+      atkCd: rand(0, 0.5), shootCd: rand(0, 1.2),
+      target: null, thinkT: rand(0, 0.3),
+      rout: false, stun: 0, flash: 0, dead: false
+    });
+  }
+  sq.radius = maxR + 14;
+  return sq;
+}
+
+/* ==================== 攻城 ==================== */
+let castle = null;
+let siege = null;
+
+function buildCastle(gateCount) {
+  const outer = { x0: 880, y0: 70, x1: 1570, y1: 830, t: 26 };
+  const inner = { x0: 1150, y0: 260, x1: 1500, y1: 640, t: 22 };
+  const c = { outer, inner, outerGates: [], innerGates: [], walls: [] };
+
+  function makeGate(rect, y, w, hp) {
+    return {
+      x: rect.x0 + rect.t / 2, y, w, h: rect.t,
+      hp, maxHp: hp, destroyed: false, flash: 0,
+      pOut: { x: rect.x0 - 40, y },
+      pIn: { x: rect.x0 + rect.t + 40, y },
+      rect: { x: rect.x0, y: y - w / 2, w: rect.t, h: w }
+    };
+  }
+  function addWalls(rect, gates) {
+    c.walls.push({ x: rect.x0, y: rect.y0, w: rect.x1 - rect.x0, h: rect.t });
+    c.walls.push({ x: rect.x0, y: rect.y1 - rect.t, w: rect.x1 - rect.x0, h: rect.t });
+    c.walls.push({ x: rect.x1 - rect.t, y: rect.y0, w: rect.t, h: rect.y1 - rect.y0 });
+    let prev = rect.y0;
+    const sorted = gates.slice().sort((a, b) => a.y - b.y);
+    for (const g of sorted) {
+      const gy0 = g.y - g.w / 2, gy1 = g.y + g.w / 2;
+      if (gy0 > prev) c.walls.push({ x: rect.x0, y: prev, w: rect.t, h: gy0 - prev });
+      prev = gy1;
+    }
+    if (prev < rect.y1) c.walls.push({ x: rect.x0, y: prev, w: rect.t, h: rect.y1 - prev });
+  }
+
+  const ng = clamp(gateCount | 0, 2, 4);
+  for (let i = 0; i < ng; i++) {
+    const y = outer.y0 + (outer.y1 - outer.y0) * (i + 1) / (ng + 1) + rand(-30, 30);
+    c.outerGates.push(makeGate(outer, y, 70, 360));
+  }
+  const ni = 1 + (Math.random() < 0.5 ? 1 : 0);
+  for (let i = 0; i < ni; i++) {
+    const y = inner.y0 + (inner.y1 - inner.y0) * (i + 1) / (ni + 1) + rand(-20, 20);
+    c.innerGates.push(makeGate(inner, y, 56, 260));
+  }
+  addWalls(outer, c.outerGates);
+  addWalls(inner, c.innerGates);
+  c.rebuildWalls = function () {
+    c.walls = [];
+    addWalls(outer, c.outerGates);
+    addWalls(inner, c.innerGates);
+  };
+  return c;
+}
+
+function zoneOf(x, y) {
+  if (!castle) return 'field';
+  const inr = castle.inner, out = castle.outer;
+  if (x > inr.x0 && x < inr.x1 && y > inr.y0 && y < inr.y1) return 'keep';
+  if (x > out.x0 && x < out.x1 && y > out.y0 && y < out.y1) return 'city';
+  return 'field';
+}
+
+function allGates() {
+  if (!castle) return [];
+  return castle.outerGates.concat(castle.innerGates);
+}
+
+function circleRectPush(u, r, rad) {
+  const cx = clamp(u.x, r.x, r.x + r.w);
+  const cy = clamp(u.y, r.y, r.y + r.h);
+  const dx = u.x - cx, dy = u.y - cy;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > rad * rad) return;
+  if (d2 > 0.0001) {
+    const d = Math.sqrt(d2);
+    const push = rad - d;
+    u.x += dx / d * push;
+    u.y += dy / d * push;
+  } else {
+    const dl = u.x - r.x, dr = r.x + r.w - u.x;
+    const du = u.y - r.y, db = r.y + r.h - u.y;
+    const m = Math.min(dl, dr, du, db);
+    if (m === dl) u.x = r.x - rad;
+    else if (m === dr) u.x = r.x + r.w + rad;
+    else if (m === du) u.y = r.y - rad;
+    else u.y = r.y + r.h + rad;
+  }
+}
+
+function collideCastle(u) {
+  if (!castle) return;
+  const rad = 7;
+  for (const r of castle.walls) circleRectPush(u, r, rad);
+  if (siege && u.team === siege.attackerTeam) {
+    for (const g of allGates()) if (!g.destroyed) circleRectPush(u, g.rect, rad);
+  }
+}
+
+function routeGoal(u, gx, gy) {
+  const z = zoneOf(u.x, u.y), gz = zoneOf(gx, gy);
+  if (z === gz) return { x: gx, y: gy, gate: null };
+  const zi = z === 'field' ? 0 : z === 'city' ? 1 : 2;
+  const gi = gz === 'field' ? 0 : gz === 'city' ? 1 : 2;
+  const goingIn = zi < gi;
+  const gates = goingIn
+    ? (zi === 0 ? castle.outerGates : castle.innerGates)
+    : (z === 'keep' ? castle.innerGates : castle.outerGates);
+  if (!gates.length) return { x: gx, y: gy, gate: null };
+  let pass = null, pd = 1e9;
+  for (const g of gates) {
+    if (!g.destroyed) continue;
+    const d = Math.hypot(g.x - u.x, g.y - u.y);
+    if (d < pd) { pd = d; pass = g; }
+  }
+  if (pass) {
+    const pt = goingIn ? pass.pIn : pass.pOut;
+    return { x: pt.x, y: pt.y, gate: null };
+  }
+  let gate = null, nd = 1e9;
+  for (const g of gates) {
+    const d = Math.hypot(g.x - u.x, g.y - u.y);
+    if (d < nd) { nd = d; gate = g; }
+  }
+  const pt = goingIn ? gate.pOut : gate.pIn;
+  return { x: pt.x, y: pt.y, gate };
+}
+
+function gateDamage(gate, dmg) {
+  if (!gate || gate.destroyed) return;
+  gate.hp -= dmg;
+  gate.flash = 0.18;
+  for (let i = 0; i < 5; i++) {
+    particles.push({
+      x: gate.x + rand(-8, 8), y: gate.y + rand(-gate.w / 2, gate.w / 2),
+      vx: rand(-50, 50), vy: rand(-50, 50), life: 0.4, color: '#a98a5c', r: rand(1.5, 3)
+    });
+  }
+  if (gate.hp <= 0) {
+    gate.hp = 0;
+    gate.destroyed = true;
+    for (let i = 0; i < 26; i++) {
+      particles.push({
+        x: gate.x + rand(-14, 14), y: gate.y + rand(-gate.w / 2, gate.w / 2),
+        vx: rand(-110, 110), vy: rand(-110, 110), life: 0.7, color: '#8a6a44', r: rand(2, 5)
+      });
+    }
+    bannerT = 1.3;
+    bannerText = gate.rect.x < 1000 ? '外城门被攻破！' : '内城门被攻破！';
+  }
+}
+
+function hitGate(u, gate) {
+  if (!gate || gate.destroyed) return;
+  const dmg = u.def.gateDmg !== undefined ? u.def.gateDmg : u.def.dmg * 0.55;
+  gateDamage(gate, dmg);
+  u.atkCd = (u.def.cd || 1) * rand(0.9, 1.15);
+}
+
+function gateInRange(u, range) {
+  let best = null, bd = range;
+  for (const g of allGates()) {
+    if (g.destroyed) continue;
+    const d = Math.hypot(g.x - u.x, g.y - u.y);
+    if (d < bd) { bd = d; best = g; }
+  }
+  return best;
+}
+
+function shootGateArrow(u, gate) {
+  const dx = gate.x - u.x, dy = gate.y - u.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const tt = d / 430;
+  arrows.push({
+    sx: u.x, sy: u.y,
+    ex: gate.x + rand(-12, 12), ey: gate.y + rand(-gate.w / 3, gate.w / 3),
+    x: u.x, y: u.y, t: 0, dur: tt, dmg: 9 * (battleMods.fire || 1), team: u.team, gate
+  });
+  u.shootCd = u.def.shootCd * rand(0.9, 1.1);
+}
+
+function spawnRam(team, x, y) {
+  let gate = null, nd = 1e9;
+  for (const g of allGates()) {
+    if (g.destroyed) continue;
+    const d = Math.hypot(g.x - x, g.y - y);
+    if (d < nd) { nd = d; gate = g; }
+  }
+  if (siege && siege.selGate && !siege.selGate.destroyed) gate = siege.selGate;
+  const sq = makeSquad(team, 'ram', 1, x, y, 0);
+  sq.units[0].ramGate = gate;
+  squads.push(sq);
+  if (team === 'p') buildCards();
+  return sq;
+}
+
+function addLadder(x, y) {
+  if (!castle) return false;
+  const out = castle.outer;
+  if (Math.abs(x - (out.x0 + out.t / 2)) > 34) return false;
+  if (y < out.y0 + 44 || y > out.y1 - 44) return false;
+  for (const g of castle.outerGates) {
+    if (g.ladder) { if (Math.abs(g.y - y) < 28) return false; }
+    else if (Math.abs(g.y - y) < g.w / 2 + 22) return false;
+  }
+  const g = {
+    x: out.x0 + out.t / 2, y, w: 26, h: out.t, hp: 0, maxHp: 0,
+    destroyed: true, flash: 0, ladder: true,
+    pOut: { x: out.x0 - 34, y }, pIn: { x: out.x0 + out.t + 34, y },
+    rect: { x: out.x0, y: y - 13, w: out.t, h: 26 }
+  };
+  castle.outerGates.push(g);
+  castle.rebuildWalls();
+  return true;
+}
+
+function launchStone(gate) {
+  if (!siege || !gate) return;
+  siege.stones.push({
+    sx: 150, sy: rand(300, 600), ex: gate.x, ey: gate.y,
+    t: 0, dur: 1.5, gate, dmg: 30
+  });
+}
+
+function tryCatapult() {
+  if (!siege || siege.catCd > 0 || siege.attackerTeam !== 'p') return;
+  let gate = siege.selGate;
+  if (!gate || gate.destroyed || gate.ladder) {
+    let nd = 1e9;
+    gate = null;
+    for (const g of allGates()) {
+      if (g.destroyed || g.ladder) continue;
+      const d = Math.hypot(g.x - 300, g.y - WH / 2);
+      if (d < nd) { nd = d; gate = g; }
+    }
+  }
+  if (!gate) return;
+  siege.catCd = 24;
+  launchStone(gate);
+  bannerT = 1.0; bannerText = '投石机发射';
+}
+
+function addReinforce(team, count) {
+  if (count <= 0) return;
+  const atk = team === siege.attackerTeam;
+  const pool = atk ? ['inf', 'inf', 'spear', 'arch', 'cav'] : ['inf', 'inf', 'spear', 'arch'];
+  const type = pool[Math.floor(Math.random() * pool.length)];
+  let x, y;
+  if (atk) { x = rand(50, 130); y = rand(140, WH - 140); }
+  else { x = rand(1250, 1440); y = rand(320, 580); }
+  const sq = makeSquad(team, type, count, x, y, atk ? 0 : Math.PI);
+  if (team === 'e' && siege && siege.enemyMul > 1.01) {
+    for (const u of sq.units) {
+      u.mul = siege.enemyMul;
+      u.maxHp = Math.round(u.maxHp * siege.enemyMul);
+      u.hp = u.maxHp;
+    }
+  }
+  squads.push(sq);
+  if (team === 'p') buildCards();
+}
+
+function spawnReinforcements() {
+  addReinforce(siege.attackerTeam, config.siege.reinfAttack);
+  addReinforce(siege.defenderTeam, config.siege.reinfDefend);
+  if (config.siege.reinfAttack > 0 || config.siege.reinfDefend > 0) {
+    bannerT = 1.4;
+    bannerText = '援 军 抵 达';
+  }
+}
+
+function updateSiege(dt) {
+  if (!siege || state !== 'battle') return;
+  if (aiDelay > 0) return;
+
+  siege.timeLeft -= dt;
+  if (siege.ramCd > 0) siege.ramCd -= dt;
+  if (siege.catCd > 0) siege.catCd -= dt;
+  if (siege.ladderCd > 0) siege.ladderCd -= dt;
+
+  // 投石机的石头
+  for (let i = siege.stones.length - 1; i >= 0; i--) {
+    const s = siege.stones[i];
+    s.t += dt;
+    if (s.t >= s.dur) {
+      if (s.gate && !s.gate.destroyed) gateDamage(s.gate, s.dmg);
+      for (let j = 0; j < 14; j++) {
+        particles.push({
+          x: s.ex + rand(-16, 16), y: s.ey + rand(-16, 16),
+          vx: rand(-100, 100), vy: rand(-100, 100), life: 0.5, color: '#b7a98a', r: rand(2, 4)
+        });
+      }
+      siege.stones.splice(i, 1);
+    }
+  }
+
+  // 攻方 AI 的攻城锤
+  if (siege.attackerTeam === 'e') {
+    siege.aiRamCd -= dt;
+    if (siege.aiRamCd <= 0) {
+      siege.aiRamCd = 14;
+      const hasRam = squads.some(s => s.team === 'e' && s.type === 'ram' && s.units.some(u => !u.dead));
+      if (!hasRam) {
+        spawnRam('e', rand(60, 120), rand(200, WH - 200));
+        bannerT = 1.0; bannerText = '敌军推出攻城锤';
+      }
+    }
+    // AI 投石机
+    siege.aiCatCd -= dt;
+    if (siege.aiCatCd <= 0) {
+      siege.aiCatCd = 24;
+      const gs = allGates().filter(g => !g.destroyed && !g.ladder);
+      if (gs.length) {
+        const g = gs[Math.floor(Math.random() * gs.length)];
+        launchStone(g);
+        bannerT = 0.9; bannerText = '敌军投石机来袭';
+      }
+    }
+    // AI 云梯
+    siege.aiLadderCd -= dt;
+    if (siege.aiLadderCd <= 0) {
+      siege.aiLadderCd = 30;
+      const have = castle.outerGates.filter(g => g.ladder).length;
+      if (have < 2) {
+        for (let t = 0; t < 14; t++) {
+          const y = rand(castle.outer.y0 + 60, castle.outer.y1 - 60);
+          if (addLadder(castle.outer.x0 + castle.outer.t / 2, y)) {
+            bannerT = 1.0; bannerText = '敌军架起云梯！';
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 援军
+  siege.reinfT -= dt;
+  if (siege.reinfT <= 0) {
+    siege.reinfT = 60;
+    spawnReinforcements();
+  }
+
+  // 内城夺城进度
+  let ac = 0, dc = 0;
+  for (const sq of squads) {
+    for (const u of sq.units) {
+      if (u.dead || u.rout) continue;
+      if (zoneOf(u.x, u.y) !== 'keep') continue;
+      if (sq.team === siege.attackerTeam) ac++; else dc++;
+    }
+  }
+  if (ac > 0 && dc === 0) siege.capture = Math.min(100, siege.capture + 16 * dt);
+  else if (ac === 0 && dc > 0) siege.capture = Math.max(0, siege.capture - 10 * dt);
+
+  if (siege.capture >= 100) { endBattle(siege.attackerTeam, '攻方占据内城，城堡陷落'); return; }
+  if (siege.timeLeft <= 0) { endBattle(siege.defenderTeam, '守军坚持到时限，守城成功'); return; }
+  if (countAlive(siege.attackerTeam) === 0 && config.siege.reinfAttack <= 0) {
+    endBattle(siege.defenderTeam, '攻方全军覆没');
+  }
+}
+
+/* ==================== 开局 ==================== */
+function placeArmy(team) {
+  const list = armyOf(team);
+  const n = list.length;
+  if (!n) return;
+
+  if (siege) {
+    const atk = team === siege.attackerTeam;
+    if (atk) {
+      list.forEach((row, i) => {
+        const y = clamp(WH * (i + 0.5) / n, 90, WH - 90);
+        const x = row.type === 'arch' ? 140 : 250;
+        squads.push(makeSquad(team, row.type, clamp(row.n | 0, 1, 24), x, y, 0));
+      });
+    } else {
+      // 守方：按 7:3 比例分配到外城 / 内城（每种兵都按比例拆）
+      const outerList = [], innerList = [];
+      for (const row of list) {
+        const cnt = clamp(row.n | 0, 1, 24);
+        const innerN = Math.floor(cnt * 0.3);
+        const outerN = cnt - innerN;
+        if (outerN > 0) outerList.push({ type: row.type, n: outerN });
+        if (innerN > 0) innerList.push({ type: row.type, n: innerN });
+      }
+      // 内城至少留 1 支
+      if (!innerList.length && outerList.length) {
+        let big = outerList[0];
+        for (const r of outerList) if (r.n > big.n) big = r;
+        if (big.n > 1) { big.n -= 1; innerList.push({ type: big.type, n: 1 }); }
+      }
+      const ko = outerList.length;
+      outerList.forEach((row, i) => {
+        const y = 110 + (i + 0.5) * ((WH - 220) / Math.max(1, ko));
+        const x = (i % 2 === 0) ? 990 : 1090;
+        const sq = makeSquad(team, row.type, row.n, x, y, Math.PI);
+        sq.tag = '外';
+        squads.push(sq);
+      });
+      const ki = innerList.length;
+      innerList.forEach((row, i) => {
+        const y = castle.inner.y0 + 80 + (i + 0.5) * ((castle.inner.y1 - castle.inner.y0 - 160) / Math.max(1, ki));
+        const x = (i % 2 === 0) ? 1280 : 1400;
+        const sq = makeSquad(team, row.type, row.n, x, y, Math.PI);
+        sq.tag = '内';
+        squads.push(sq);
+      });
+    }
+    return;
+  }
+
+  list.forEach((row, i) => {
+    const y = clamp(WH * (i + 0.5) / n, 70, WH - 70);
+    const arch = row.type === 'arch';
+    const x = team === 'p' ? (arch ? 175 : 295) : (arch ? WW - 175 : WW - 295);
+    squads.push(makeSquad(team, row.type, clamp(row.n | 0, 1, 24), x, y, team === 'p' ? 0 : Math.PI));
+  });
+}
+
+function startBattle() {
+  applyStats();
+  castle = null; siege = null;
+  battleMods = { speed: 1, arc: 1, fire: 1 };
+  if (config.mode === 'siege') {
+    map = generateMap('plain');
+    map.forests = map.forests.filter(f => f.x + f.r < 860);
+    map.hills = map.hills.filter(h => h.x + h.r < 860);
+  } else {
+    map = generateMap(config.map);
+  }
+  buildTerrain();
+  squads = []; arrows = []; particles = []; markers = [];
+  selected = [];
+  state = 'battle';
+  aiDelay = config.mode === 'siege' ? 15.0 : 3.0; aiT = 0;
+  bannerT = 2.2; bannerText = '布 阵';
+  moveMark = null;
+  setTimeScale(1);
+  $('result').classList.add('hidden');
+  $('setup').classList.add('hidden');
+
+  if (config.mode === 'siege') {
+    castle = buildCastle(config.siege.gates);
+    const atk = config.siege.side === 'attack' ? 'p' : 'e';
+    siege = {
+      attackerTeam: atk,
+      defenderTeam: atk === 'p' ? 'e' : 'p',
+      timeLeft: config.siege.holdTime,
+      capture: 0,
+      reinfT: 60,
+      fireArrows: false,
+      aiFire: atk === 'e',
+      ramCd: 0,
+      aiRamCd: 6,
+      selGate: null,
+      catCd: 0,
+      ladderCd: 0,
+      ladderMode: false,
+      aiCatCd: 8,
+      aiLadderCd: 22,
+      stones: [],
+      opsLeft: 3,
+      enemyMul: 1,
+      info: { scouted: false, log: [] }
+    };
+  }
+
+  placeArmy('p');
+  placeArmy('e');
+  buildCards();
+  selectSquad(cardSquads()[0]);
+
+  if (siege) enterPrep();
+}
+
+/* ==================== 战前密探 ==================== */
+function enterPrep() {
+  state = 'prep';
+  siege.opsLeft = 3;
+  aiDelay = 15.0;
+  bannerT = 0;
+  updatePrepUI();
+  $('prep').classList.remove('hidden');
+}
+
+function beginSiege() {
+  $('prep').classList.add('hidden');
+  state = 'battle';
+  aiDelay = 15.0; aiT = 0;
+  bannerT = 2.2; bannerText = '布 阵';
+}
+
+function removeUnits(team, n) {
+  const pool = [];
+  for (const sq of squads) {
+    if (sq.team !== team || sq.type === 'ram') continue;
+    for (const u of sq.units) if (!u.dead) pool.push(u);
+  }
+  for (let i = 0; i < n && pool.length; i++) {
+    const k = Math.floor(Math.random() * pool.length);
+    pool.splice(k, 1)[0].dead = true;
+  }
+}
+
+function enemyBoost() {
+  if (!siege) return;
+  siege.enemyMul = Math.min(2.0, (siege.enemyMul || 1) * 1.1);
+  for (const sq of squads) {
+    if (sq.team !== 'e') continue;
+    for (const u of sq.units) {
+      if (u.dead) continue;
+      u.mul = siege.enemyMul;
+      u.maxHp = Math.round(u.maxHp * 1.1);
+      u.hp = Math.min(u.maxHp, Math.round(u.hp * 1.1));
+    }
+  }
+}
+
+function doScout() {
+  if (state !== 'prep' || !siege || siege.opsLeft <= 0) return;
+  siege.opsLeft--;
+  if (Math.random() < 0.65) {
+    siege.info.scouted = true;
+    if (siege.attackerTeam === 'p') {
+      const gs = castle.outerGates.filter(g => !g.destroyed && !g.ladder && !g.weak);
+      if (gs.length) {
+        const g = gs[Math.floor(Math.random() * gs.length)];
+        g.hp = Math.max(1, Math.round(g.hp * 0.7));
+        g.weak = true;
+        siege.info.log.push('侦察成功：摸清敌军部署，并发现一处薄弱城门（血量 -30%）');
+      } else {
+        siege.info.log.push('侦察成功：摸清敌军部署');
+      }
+    } else {
+      const gs = castle.outerGates.filter(g => !g.destroyed && !g.ladder);
+      if (gs.length) {
+        const g = gs[Math.floor(Math.random() * gs.length)];
+        g.maxHp = Math.round(g.maxHp * 1.2);
+        g.hp = Math.min(g.maxHp, Math.round(g.hp * 1.2));
+        siege.info.log.push('侦察成功：摸清敌军部署，并加固了一处城门（血量 +20%）');
+      } else {
+        siege.info.log.push('侦察成功：摸清敌军部署');
+      }
+    }
+  } else {
+    removeUnits('p', 2);
+    enemyBoost();
+    siege.info.log.push('侦察失败：折损 2 人，敌军戒备（属性 +10%）');
+  }
+  updatePrepUI();
+}
+
+function doAssassinate() {
+  if (state !== 'prep' || !siege || siege.opsLeft <= 0) return;
+  siege.opsLeft--;
+  if (Math.random() < 0.55) {
+    let total = 0;
+    for (const sq of squads) {
+      if (sq.team !== 'e' || sq.type === 'ram') continue;
+      for (const u of sq.units) if (!u.dead) total++;
+    }
+    const kill = Math.max(1, Math.round(total * rand(0.15, 0.25)));
+    removeUnits('e', kill);
+    siege.info.log.push('刺杀成功：敌军损失 ' + kill + ' 人');
+  } else {
+    removeUnits('p', 3);
+    enemyBoost();
+    siege.info.log.push('刺杀失败：折损 3 人，敌军警觉（属性 +10%）');
+  }
+  updatePrepUI();
+}
+
+function updatePrepUI() {
+  if (!siege) return;
+  $('prepLeft').textContent = '剩余行动 ' + siege.opsLeft + ' 次';
+  $('prepLog').textContent = siege.info.log.slice(-3).join(' ｜ ') || '尚未行动';
+  $('btnScout').disabled = siege.opsLeft <= 0;
+  $('btnAssassin').disabled = siege.opsLeft <= 0;
+  let txt;
+  if (!siege.info.scouted) {
+    txt = '敌军情报：未知（派侦察兵可获取）';
+  } else {
+    const agg = {};
+    for (const sq of squads) {
+      if (sq.team !== 'e') continue;
+      let n = 0;
+      for (const u of sq.units) if (!u.dead) n++;
+      if (n > 0) agg[sq.def.name] = (agg[sq.def.name] || 0) + n;
+    }
+    const lines = Object.keys(agg).map(k => k + '×' + agg[k]);
+    txt = '敌军情报：' + (lines.join('，') || '无');
+  }
+  if (siege.enemyMul > 1.01) txt += ' ｜ 敌军属性 +' + Math.round((siege.enemyMul - 1) * 100) + '%';
+  $('prepInfo').textContent = txt;
+}
+
+function playerSquads() { return squads.filter(s => s.team === 'p'); }
+function enemySquads() { return squads.filter(s => s.team === 'e'); }
+function cardSquads() { return playerSquads().filter(s => s.type !== 'ram'); }
+
+/* ==================== HUD ==================== */
+function buildCards() {
+  const box = $('squads');
+  box.innerHTML = '';
+  cardSquads().forEach((sq, i) => {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.i = i;
+    el.innerHTML = '<b>' + (i + 1) + '</b><span class="nm">' + sq.def.name + (sq.tag ? '·' + sq.tag : '') +
+      '</span><span class="cnt">0</span><span class="ord"></span>';
+    el.addEventListener('click', () => selectSquad(sq));
+    box.appendChild(el);
+  });
+}
+
+function updateHUD() {
+  const cards = document.querySelectorAll('#squads .card');
+  cardSquads().forEach((sq, i) => {
+    const el = cards[i];
+    if (!el) return;
+    let alive = 0;
+    for (const u of sq.units) if (!u.dead && !u.rout) alive++;
+    el.querySelector('.cnt').textContent = alive;
+    el.querySelector('.ord').textContent =
+      sq.order === 'move' ? '移动' : sq.order === 'charge' ? '冲锋' : '固守';
+    el.classList.toggle('sel', selected.indexOf(sq) >= 0);
+    el.classList.toggle('dead', alive === 0);
+  });
+  let eAlive = 0;
+  for (const sq of enemySquads()) for (const u of sq.units) if (!u.dead && !u.rout) eAlive++;
+  $('enemyCnt').textContent = eAlive;
+  updateSiegeHUD();
+}
+
+function updateSiegeHUD() {
+  const box = $('siegeHud');
+  if (!siege) { if (box) box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  const t = Math.max(0, Math.ceil(siege.timeLeft));
+  $('sTime').textContent = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
+  $('capBar').style.width = clamp(siege.capture, 0, 100) + '%';
+  $('sCapTxt').textContent = '夺城 ' + Math.round(siege.capture) + '%';
+  $('sSide').textContent = '你：' + (siege.attackerTeam === 'p' ? '攻方' : '守方');
+  const atk = siege.attackerTeam === 'p';
+  const ramBtn = $('btnRam'), fireBtn = $('btnFire');
+  ramBtn.disabled = !atk || siege.ramCd > 0;
+  fireBtn.disabled = !atk;
+  ramBtn.textContent = atk ? (siege.ramCd > 0 ? '攻城锤 ' + Math.ceil(siege.ramCd) + 's' : '攻城锤 (B)') : '攻城锤';
+  fireBtn.textContent = atk ? ('火箭 ' + (siege.fireArrows ? '开' : '关') + ' (F)') : '火箭';
+  const ladBtn = $('btnLadder'), catBtn = $('btnCat');
+  if (ladBtn) {
+    ladBtn.disabled = !atk || siege.ladderCd > 0 || siege.ladderMode;
+    ladBtn.textContent = atk
+      ? (siege.ladderMode ? '云梯：点城墙' : (siege.ladderCd > 0 ? '云梯 ' + Math.ceil(siege.ladderCd) + 's' : '云梯 (G)'))
+      : '云梯';
+  }
+  if (catBtn) {
+    catBtn.disabled = !atk || siege.catCd > 0;
+    catBtn.textContent = atk ? (siege.catCd > 0 ? '投石机 ' + Math.ceil(siege.catCd) + 's' : '投石机 (T)') : '投石机';
+  }
+  const rtb = $('btnCampRetreat');
+  if (rtb) rtb.classList.toggle('hidden', !(state === 'battle' && campBattle && campBattle.playerAttacks && camp && camp.role === 'general'));
+  const modsEl = $('sMods');
+  if (modsEl) {
+    if (campBattle && camp) {
+      const prov = camp.provs[campBattle.provIdx];
+      let line = campProvLabel(prov);
+      const bits = [];
+      if (battleMods.speed !== 1) bits.push('移速×' + battleMods.speed.toFixed(2));
+      if (battleMods.arc !== 1) bits.push('射程×' + battleMods.arc.toFixed(2));
+      if (battleMods.fire !== 1) bits.push('火箭×' + battleMods.fire.toFixed(2));
+      if (bits.length) line += ' ｜ ' + bits.join(' ');
+      modsEl.textContent = line;
+    } else {
+      modsEl.textContent = '';
+    }
+  }
+}
+
+/* ==================== 选择与命令 ==================== */
+function selectSquad(sq) {
+  selected = sq ? [sq] : [];
+}
+function selectAll() { selected = cardSquads().slice(); }
+
+function chargeSelected() {
+  for (const sq of selected) sq.order = 'charge';
+}
+function holdSelected() {
+  for (const sq of selected) {
+    sq.order = 'hold';
+    sq.cx = sq.ax; sq.cy = sq.ay;
+  }
+}
+
+function tryPlayerRam() {
+  if (!siege || siege.ramCd > 0 || siege.attackerTeam !== 'p') return;
+  siege.ramCd = 16;
+  spawnRam('p', rand(70, 130), rand(200, WH - 200));
+  bannerT = 1.2;
+  bannerText = '攻城锤出发';
+}
+
+function togglePlayerFire() {
+  if (!siege || siege.attackerTeam !== 'p') return;
+  siege.fireArrows = !siege.fireArrows;
+  bannerT = 0.9;
+  bannerText = siege.fireArrows ? '火 箭 齐 射' : '停 止 火 箭';
+}
+
+function gateAt(x, y) {
+  for (const g of allGates()) {
+    if (g.destroyed) continue;
+    if (Math.abs(x - g.x) < 30 && Math.abs(y - g.y) < g.w / 2 + 12) return g;
+  }
+  return null;
+}
+
+function toWorld(clientX, clientY) {
+  return { x: (clientX - view.ox) / view.s, y: (clientY - view.oy) / view.s };
+}
+
+function squadAt(wx, wy) {
+  let best = null, bd = 22;
+  for (const sq of playerSquads()) {
+    for (const u of sq.units) {
+      if (u.dead) continue;
+      const d = Math.hypot(u.x - wx, u.y - wy);
+      if (d < bd) { bd = d; best = sq; }
+    }
+  }
+  return best;
+}
+
+canvas.addEventListener('mousedown', e => {
+  if (state === 'campaign') { if (e.button === 0) campaignClick(e); return; }
+  if (state !== 'battle') return;
+  const p = toWorld(e.clientX, e.clientY);
+  if (e.button === 0) {
+    if (siege && siege.attackerTeam === 'p' && siege.ladderMode) {
+      if (addLadder(p.x, p.y)) {
+        siege.ladderMode = false;
+        siege.ladderCd = 22;
+        bannerT = 1.2; bannerText = '云梯已架好！';
+      }
+      return;
+    }
+    if (siege && siege.attackerTeam === 'p') {
+      const g = gateAt(p.x, p.y);
+      if (g) {
+        siege.selGate = g;
+        bannerT = 0.9; bannerText = '已选城门 · 按 B 造攻城锤';
+        return;
+      }
+    }
+    const sq = squadAt(p.x, p.y);
+    if (sq) selectSquad(sq);
+    else selected = [];
+  } else if (e.button === 2) {
+    if (!selected.length) return;
+    const n = selected.length;
+    selected.forEach((sq, i) => {
+      sq.order = 'move';
+      sq.tx = clamp(p.x, 40, WW - 40);
+      sq.ty = clamp(p.y + (i - (n - 1) / 2) * 80, 40, WH - 40);
+    });
+    moveMark = { x: p.x, y: p.y, t: 0 };
+  }
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+window.addEventListener('keydown', e => {
+  if (e.repeat) return;
+  if (state === 'campaign') return;
+  if (e.code === 'Space') { e.preventDefault(); if (state === 'battle') chargeSelected(); }
+  else if (e.code === 'KeyH') { if (state === 'battle') holdSelected(); }
+  else if (e.code.indexOf('Digit') === 0) {
+    const d = parseInt(e.code.slice(5), 10);
+    if (d === 0) {
+      selectAll();
+    } else {
+      const sq = cardSquads()[d - 1];
+      if (sq) selectSquad(sq);
+    }
+  } else if (e.code === 'Tab') {
+    e.preventDefault();
+    const ps = cardSquads();
+    if (!ps.length) return;
+    const cur = selected.length ? ps.indexOf(selected[0]) : -1;
+    selectSquad(ps[(cur + 1) % ps.length]);
+  } else if (e.code === 'Escape') {
+    selected = [];
+    if (siege) siege.ladderMode = false;
+  } else if (e.code === 'KeyB') {
+    if (state === 'battle' && siege && siege.attackerTeam === 'p') tryPlayerRam();
+  } else if (e.code === 'KeyF') {
+    if (state === 'battle') togglePlayerFire();
+  } else if (e.code === 'KeyG') {
+    if (state === 'battle' && siege && siege.attackerTeam === 'p' && siege.ladderCd <= 0 && !siege.ladderMode) {
+      siege.ladderMode = true;
+      bannerT = 1.0; bannerText = '点击西侧城墙架设云梯';
+    }
+  } else if (e.code === 'KeyT') {
+    if (state === 'battle' && siege && siege.attackerTeam === 'p') tryCatapult();
+  } else if (e.code === 'Minus') {
+    stepTimeScale(-1);
+  } else if (e.code === 'Equal') {
+    stepTimeScale(1);
+  } else if (e.code === 'KeyR') {
+    if (campBattle) return;
+    startBattle();
+  }
+});
+
+/* ==================== 战斗逻辑 ==================== */
+function nearestEnemyUnit(u) {
+  let best = null, bd = 1e9;
+  for (const sq of squads) {
+    if (sq.team === u.team) continue;
+    for (const t of sq.units) {
+      if (t.dead || t.rout) continue;
+      const d = (t.x - u.x) * (t.x - u.x) + (t.y - u.y) * (t.y - u.y);
+      if (d < bd) { bd = d; best = t; }
+    }
+  }
+  return best;
+}
+
+function nearestEnemySquad(sq) {
+  let best = null, bd = 1e9;
+  for (const o of squads) {
+    if (o.team === sq.team) continue;
+    let alive = false;
+    for (const u of o.units) if (!u.dead && !u.rout) { alive = true; break; }
+    if (!alive) continue;
+    const d = Math.hypot(o.cx - sq.cx, o.cy - sq.cy);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+
+function killUnit(u) {
+  if (u.dead) return;
+  u.dead = true;
+  for (let i = 0; i < 6; i++) {
+    particles.push({ x: u.x, y: u.y, vx: rand(-40, 40), vy: rand(-50, 10), life: 0.5, color: '#b8142a', r: rand(1.5, 3) });
+  }
+  // 战友恐慌
+  for (const o of u.sq.units) {
+    if (o.dead || o.rout || o === u) continue;
+    if (Math.hypot(o.x - u.x, o.y - u.y) < 150) {
+      o.morale -= 14;
+      if (o.morale <= 0) { o.rout = true; o.target = null; }
+    }
+  }
+}
+
+function meleeHit(u, t) {
+  let dmg = u.def.dmg * (u.mul || 1);
+  const tm = TERRAIN[terrainAt(u.x, u.y)];
+  if (tm.dmg) dmg *= tm.dmg;
+  if (u.def.antiCav && t.type === 'cav') dmg *= u.def.antiCav;
+  if (u.def.cav) {
+    const spd = Math.hypot(u.vx, u.vy);
+    if (spd > 90) { dmg *= 2.0; t.stun = Math.max(t.stun, 0.5); }
+  }
+  dmg *= rand(0.85, 1.15);
+  t.hp -= dmg;
+  t.flash = 0.15;
+  u.atkCd = u.def.cd * rand(0.9, 1.1);
+  particles.push({ x: t.x + rand(-4, 4), y: t.y - 4, vx: rand(-30, 30), vy: rand(-50, -10), life: 0.35, color: '#e33', r: rand(1.2, 2.4) });
+  t.morale -= 6;
+  if (t.hp <= 0) killUnit(t);
+  else if (t.morale <= 0 && !t.rout) { t.rout = true; t.target = null; }
+}
+
+function shootArrow(u, t) {
+  const dx = t.x - u.x, dy = t.y - u.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const spd = 430;
+  const tt = d / spd;
+  const px = t.x + (t.vx || 0) * tt * 0.7 + rand(-14, 14);
+  const py = t.y + (t.vy || 0) * tt * 0.7 + rand(-14, 14);
+  let dmg = u.def.shootDmg * (u.mul || 1);
+  const tm = TERRAIN[terrainAt(u.x, u.y)];
+  if (tm.dmg) dmg *= tm.dmg;
+  arrows.push({ sx: u.x, sy: u.y, ex: px, ey: py, x: u.x, y: u.y, t: 0, dur: tt, dmg, team: u.team });
+  u.shootCd = u.def.shootCd * rand(0.9, 1.1);
+}
+
+function updateArrows(dt) {
+  for (let i = arrows.length - 1; i >= 0; i--) {
+    const a = arrows[i];
+    a.t += dt;
+    const k = a.t / a.dur;
+    if (k >= 1) {
+      // 火箭打城门
+      if (a.gate) {
+        if (!a.gate.destroyed) gateDamage(a.gate, a.dmg);
+        for (let j = 0; j < 4; j++) {
+          particles.push({ x: a.ex, y: a.ey, vx: rand(-30, 30), vy: rand(-70, -10), life: 0.35, color: '#ff9a3c', r: rand(1.5, 3) });
+        }
+        arrows.splice(i, 1);
+        continue;
+      }
+      // 命中检测：落点附近的敌方单位
+      let hit = null, bd = 22;
+      for (const sq of squads) {
+        if (sq.team === a.team) continue;
+        for (const t of sq.units) {
+          if (t.dead || t.rout) continue;
+          const d = Math.hypot(t.x - a.ex, t.y - a.ey);
+          if (d < bd) { bd = d; hit = t; }
+        }
+      }
+      if (hit) {
+        hit.hp -= a.dmg;
+        hit.flash = 0.15;
+        hit.morale -= 4;
+        if (hit.hp <= 0) killUnit(hit);
+        else if (hit.morale <= 0 && !hit.rout) { hit.rout = true; hit.target = null; }
+      }
+      arrows.splice(i, 1);
+    }
+  }
+}
+
+/* ==================== 每帧更新 ==================== */
+function updateSquads(dt) {
+  for (const sq of squads) {
+    let alive = 0, cxs = 0, cys = 0;
+    for (const u of sq.units) {
+      if (!u.dead && !u.rout) { alive++; cxs += u.x; cys += u.y; }
+    }
+    if (alive === 0) { sq.cx = sq.ax; sq.cy = sq.ay; continue; }
+    const comx = cxs / alive, comy = cys / alive;
+    const foe = nearestEnemySquad(sq);
+    const faceTo = foe ? Math.atan2(foe.cy - sq.ay, foe.cx - sq.ax) : sq.facing;
+
+    if (sq.order === 'move') {
+      const dx = sq.tx - sq.ax, dy = sq.ty - sq.ay;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 5) {
+        const tm = TERRAIN[terrainAt(sq.ax, sq.ay)];
+        const sp = sq.def.speed * 0.85 * (tm.cavSpeed && sq.type === 'cav' ? tm.cavSpeed : tm.speed) * (battleMods.speed || 1);
+        const step = Math.min(dist, sp * dt);
+        sq.ax += dx / dist * step;
+        sq.ay += dy / dist * step;
+        sq.cx = sq.ax; sq.cy = sq.ay;
+        sq.facing = Math.atan2(dy, dx);
+      } else {
+        sq.order = 'hold';
+        sq.cx = sq.ax; sq.cy = sq.ay;
+      }
+    } else if (sq.order === 'hold') {
+      sq.cx = sq.ax; sq.cy = sq.ay;
+      sq.facing = faceTo;
+    } else if (sq.order === 'charge') {
+      sq.ax = comx; sq.ay = comy;
+      sq.cx = comx; sq.cy = comy;
+      sq.facing = faceTo;
+    }
+  }
+}
+
+function updateUnits(dt) {
+  const all = [];
+  for (const sq of squads) for (const u of sq.units) if (!u.dead) all.push(u);
+
+  for (const u of all) {
+    u.flash = Math.max(0, u.flash - dt);
+    if (u.rout) {
+      const dir = u.team === 'p' ? -1 : 1;
+      const sp = u.def.speed * 1.15;
+      u.x += dir * sp * dt;
+      u.vx = dir * sp; u.vy = 0;
+      if (u.x < -25 || u.x > WW + 25) u.dead = true;
+      continue;
+    }
+    if (u.stun > 0) { u.stun -= dt; continue; }
+    if (u.atkCd > 0) u.atkCd -= dt;
+    if (u.shootCd > 0) u.shootCd -= dt;
+
+    const sq = u.sq;
+
+    // 攻城锤：只朝城门走、只砸门
+    if (u.type === 'ram') {
+      const g = u.ramGate;
+      if (g && !g.destroyed) {
+        const dd = Math.hypot(g.x - u.x, g.y - u.y);
+        if (dd < 84) {
+          if (u.atkCd <= 0) hitGate(u, g);
+          u.vx = 0; u.vy = 0;
+        } else {
+          const dx = g.pOut.x - u.x, dy = g.pOut.y - u.y;
+          const dd2 = Math.hypot(dx, dy) || 1;
+          const step = Math.min(dd2, u.def.speed * dt);
+          u.x += dx / dd2 * step;
+          u.y += dy / dd2 * step;
+          u.vx = dx / dd2 * u.def.speed;
+          u.vy = dy / dd2 * u.def.speed;
+        }
+      } else { u.vx = 0; u.vy = 0; }
+      if (siege) collideCastle(u);
+      u.x = clamp(u.x, 12, WW - 12);
+      u.y = clamp(u.y, 12, WH - 12);
+      continue;
+    }
+
+    u.thinkT -= dt;
+    if (u.thinkT <= 0) {
+      u.thinkT = 0.25 + Math.random() * 0.15;
+      u.target = nearestEnemyUnit(u);
+    }
+    const t = u.target;
+    const hasT = t && !t.dead && !t.rout;
+
+    if (hasT) {
+      const td = Math.hypot(t.x - u.x, t.y - u.y);
+      if (td <= u.def.range + 2.5 && u.atkCd <= 0) meleeHit(u, t);
+      if (u.def.ranged && u.shootCd <= 0) {
+        const tm = TERRAIN[terrainAt(u.x, u.y)];
+        const range = u.def.shootRange * (tm.arcRange || 1) * (battleMods.arc || 1);
+        if (siege && u.team === siege.attackerTeam) {
+          const fireOn = (u.team === 'p' ? siege.fireArrows : siege.aiFire);
+          const g = fireOn ? gateInRange(u, range) : null;
+          if (g) shootGateArrow(u, g);
+          else if (td <= range) shootArrow(u, t);
+        } else if (td <= range) shootArrow(u, t);
+      }
+    }
+
+    // 移动
+    let gx = u.x, gy = u.y, wantMove = false;
+    if (sq.order === 'charge' && hasT) {
+      gx = t.x; gy = t.y; wantMove = true;
+    } else if (siege && sq.order === 'charge' && u.team === siege.attackerTeam) {
+      // 没有目标时继续冲向内城
+      gx = (castle.inner.x0 + castle.inner.x1) / 2;
+      gy = (castle.inner.y0 + castle.inner.y1) / 2;
+      wantMove = true;
+    } else {
+      const sl = u.slot;
+      const cf = Math.cos(sq.facing), sf = Math.sin(sq.facing);
+      gx = sq.cx + cf * sl.d - sf * sl.s;
+      gy = sq.cy + sf * sl.d + cf * sl.s;
+      wantMove = true;
+    }
+
+    // 攻城：跨区寻路（先打门/穿门），到城门就砸门
+    let stopForGate = false;
+    if (siege) {
+      const rt = routeGoal(u, gx, gy);
+      if (rt.gate) {
+        const gd = rt.gate;
+        const dg = Math.hypot(gd.x - u.x, gd.y - u.y);
+        if (dg < 84) {
+          if (u.team === siege.attackerTeam && u.atkCd <= 0) hitGate(u, gd);
+          stopForGate = true;
+        } else {
+          gx = rt.x; gy = rt.y;
+        }
+      } else {
+        gx = rt.x; gy = rt.y;
+      }
+    }
+
+    const inMelee = hasT && Math.hypot(t.x - u.x, t.y - u.y) <= u.def.range;
+    if (inMelee || stopForGate) {
+      u.vx = 0; u.vy = 0;
+    } else if (wantMove) {
+      const dx = gx - u.x, dy = gy - u.y;
+      const dd = Math.hypot(dx, dy);
+      if (dd > 2.5) {
+        const tm = TERRAIN[terrainAt(u.x, u.y)];
+        const sp = u.def.speed * (tm.cavSpeed && u.type === 'cav' ? tm.cavSpeed : tm.speed) * (battleMods.speed || 1);
+        const step = Math.min(dd, sp * dt);
+        u.x += dx / dd * step;
+        u.y += dy / dd * step;
+        u.vx = dx / dd * sp;
+        u.vy = dy / dd * sp;
+      } else { u.vx = 0; u.vy = 0; }
+    }
+    if (siege) collideCastle(u);
+    u.x = clamp(u.x, 12, WW - 12);
+    u.y = clamp(u.y, 12, WH - 12);
+  }
+
+  // 单位分离（避免叠在一起）
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i];
+    if (a.dead) continue;
+    for (let j = i + 1; j < all.length; j++) {
+      const b = all[j];
+      if (b.dead) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0.01 && d2 < 121) {
+        const d = Math.sqrt(d2);
+        const push = (11 - d) * 0.5 * 0.25;
+        const nx = dx / d, ny = dy / d;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+      }
+    }
+  }
+  arrows.forEach(a => {
+    a.x = a.sx + (a.ex - a.sx) * clamp(a.t / a.dur, 0, 1);
+    a.y = a.sy + (a.ey - a.sy) * clamp(a.t / a.dur, 0, 1);
+  });
+}
+
+/* ==================== AI ==================== */
+function updateAI(dt) {
+  if (state !== 'battle') return;
+  if (aiDelay > 0) {
+    aiDelay -= dt;
+    if (aiDelay <= 0) { bannerT = 0.9; bannerText = '开 战'; }
+    return;
+  }
+  aiT -= dt;
+  if (aiT > 0) return;
+  aiT = 0.7;
+
+  // 攻城战 AI
+  if (siege) {
+    if (siege.attackerTeam === 'e') {
+      // AI 是攻方：全军压在城门和城里
+      for (const sq of enemySquads()) {
+        if (sq.type === 'ram') continue;
+        let alive = false;
+        for (const u of sq.units) if (!u.dead && !u.rout) { alive = true; break; }
+        if (alive) sq.order = 'charge';
+      }
+    } else {
+      // AI 是守方：有敌人进城才出击，平时守住位置
+      for (const sq of enemySquads()) {
+        if (sq.type === 'ram') continue;
+        let alive = false;
+        for (const u of sq.units) if (!u.dead && !u.rout) { alive = true; break; }
+        if (!alive) continue;
+        let invade = false;
+        for (const o of squads) {
+          if (o.team === sq.team) continue;
+          for (const u of o.units) {
+            if (u.dead || u.rout) continue;
+            if (zoneOf(u.x, u.y) === 'field') continue;
+            if (Math.hypot(u.x - sq.cx, u.y - sq.cy) < 320) { invade = true; break; }
+          }
+          if (invade) break;
+        }
+        sq.order = invade ? 'charge' : 'hold';
+      }
+    }
+    return;
+  }
+
+  for (const sq of enemySquads()) {
+    let alive = false;
+    for (const u of sq.units) if (!u.dead && !u.rout) { alive = true; break; }
+    if (!alive) continue;
+    const foe = nearestEnemySquad(sq);
+    if (!foe) continue;
+    const d = Math.hypot(foe.cx - sq.cx, foe.cy - sq.cy);
+
+    if (sq.type === 'arch') {
+      // 弓兵保持距离射箭
+      if (sq.order === 'charge') sq.order = 'hold';
+      if (d > 370) {
+        const ang = Math.atan2(sq.cy - foe.cy, sq.cx - foe.cx);
+        sq.order = 'move';
+        sq.tx = clamp(foe.cx + Math.cos(ang) * 330, 40, WW - 40);
+        sq.ty = clamp(foe.cy + Math.sin(ang) * 330, 40, WH - 40);
+      } else if (d < 200) {
+        const ang = Math.atan2(sq.cy - foe.cy, sq.cx - foe.cx);
+        sq.order = 'move';
+        sq.tx = clamp(sq.cx + Math.cos(ang) * 160, 40, WW - 40);
+        sq.ty = clamp(sq.cy + Math.sin(ang) * 160, 40, WH - 40);
+      } else if (sq.order === 'move') {
+        sq.order = 'hold';
+        sq.tx = sq.ax; sq.ty = sq.ay;
+      }
+    } else {
+      if (d > 130) {
+        sq.order = 'move';
+        sq.tx = foe.cx;
+        sq.ty = foe.cy;
+      } else {
+        sq.order = 'charge';
+      }
+    }
+  }
+}
+
+/* ==================== 结束判定 ==================== */
+function countAlive(team) {
+  let n = 0;
+  for (const sq of squads) {
+    if (sq.team !== team) continue;
+    for (const u of sq.units) if (!u.dead && !u.rout) n++;
+  }
+  return n;
+}
+
+function checkEnd() {
+  if (state !== 'battle') return;
+  if (siege) return;   // 攻城战由 updateSiege 判定胜负
+  const p = countAlive('p'), e = countAlive('e');
+  if (p === 0 || e === 0) {
+    const win = e === 0 && p > 0;
+    endBattle(win ? 'p' : 'e', win ? '敌军溃散，战场归你' : '我军全灭，再整旗鼓');
+  }
+}
+
+function endBattle(winner, reason) {
+  if (state === 'over') return;
+  if (campBattle) {
+    state = 'over';
+    campaignBattleDone(winner, reason);
+    return;
+  }
+  state = 'over';
+  const win = winner === 'p';
+  $('resTitle').textContent = win ? '胜 利' : '战 败';
+  $('resTitle').className = win ? 'win' : 'lose';
+  $('resSub').textContent = reason;
+  $('result').classList.remove('hidden');
+}
+
+/* ==================== 渲染 ==================== */
+function drawCastle() {
+  if (!castle) return;
+  const out = castle.outer, inr = castle.inner;
+  ctx.save();
+  // 城内地面
+  ctx.fillStyle = 'rgba(92, 80, 60, 0.20)';
+  ctx.fillRect(out.x0, out.y0, out.x1 - out.x0, out.y1 - out.y0);
+  ctx.fillStyle = 'rgba(128, 116, 92, 0.22)';
+  ctx.fillRect(inr.x0, inr.y0, inr.x1 - inr.x0, inr.y1 - inr.y0);
+
+  // 城墙
+  for (const r of castle.walls) {
+    ctx.fillStyle = '#63605a';
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    ctx.strokeStyle = 'rgba(20, 20, 20, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(r.x + 0.75, r.y + 0.75, r.w - 1.5, r.h - 1.5);
+  }
+
+  // 城门
+  for (const g of allGates()) {
+    const rc = g.rect;
+    if (g.ladder) {
+      ctx.strokeStyle = '#c9a25a';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(rc.x - 10, rc.y + 3); ctx.lineTo(rc.x + rc.w + 10, rc.y + 3);
+      ctx.moveTo(rc.x - 10, rc.y + rc.h - 3); ctx.lineTo(rc.x + rc.w + 10, rc.y + rc.h - 3);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      for (let xx = rc.x - 8; xx <= rc.x + rc.w + 8; xx += 8) {
+        ctx.beginPath(); ctx.moveTo(xx, rc.y + 3); ctx.lineTo(xx, rc.y + rc.h - 3); ctx.stroke();
+      }
+      continue;
+    }
+    if (g.destroyed) {
+      ctx.fillStyle = 'rgba(18, 13, 8, 0.9)';
+      ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      ctx.fillStyle = '#4d3822';
+      for (let i = 0; i < 8; i++) ctx.fillRect(rc.x + (i * 37 % rc.w), rc.y + (i * 53 % rc.h), 4, 4);
+    } else {
+      ctx.fillStyle = g.flash > 0 ? '#d9ab74' : '#7d5a34';
+      ctx.fillRect(rc.x, rc.y, rc.w, rc.h);
+      ctx.strokeStyle = '#3b2a17';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rc.x, rc.y, rc.w, rc.h);
+      ctx.strokeStyle = 'rgba(40, 28, 14, 0.55)';
+      ctx.lineWidth = 1;
+      for (let yy = rc.y + 9; yy < rc.y + rc.h - 2; yy += 9) {
+        ctx.beginPath(); ctx.moveTo(rc.x + 2, yy); ctx.lineTo(rc.x + rc.w - 2, yy); ctx.stroke();
+      }
+      // 门血条
+      const bw = 54, bx = g.x - bw / 2, by = rc.y - 12;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.fillRect(bx, by, bw, 6);
+      ctx.fillStyle = '#e0b25a';
+      ctx.fillRect(bx, by, bw * clamp(g.hp / g.maxHp, 0, 1), 6);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx, by, bw, 6);
+    }
+    if (siege && siege.selGate === g && !g.destroyed) {
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(rc.x - 5, rc.y - 5, rc.w + 10, rc.h + 10);
+    }
+  }
+
+  // 内城标志 + 夺城进度
+  const kx = (inr.x0 + inr.x1) / 2, ky = (inr.y0 + inr.y1) / 2;
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+  ctx.fillRect(kx - 28, ky - 24, 56, 48);
+  ctx.strokeStyle = 'rgba(255, 220, 140, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(kx - 28, ky - 24, 56, 48);
+  ctx.fillStyle = '#e8d9a8';
+  ctx.font = '700 15px "PingFang SC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('内 城', kx, ky);
+
+  if (siege) {
+    const p = clamp(siege.capture, 0, 100);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    ctx.fillRect(kx - 60, ky - 54, 120, 10);
+    ctx.fillStyle = siege.attackerTeam === 'p' ? '#5aa9ff' : '#ff5f56';
+    ctx.fillRect(kx - 60, ky - 54, 120 * p / 100, 10);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(kx - 60, ky - 54, 120, 10);
+  }
+  ctx.restore();
+}
+
+function drawUnit(u) {
+  const r = u.type === 'cav' ? 8.5 : 6.5;
+  ctx.save();
+  ctx.globalAlpha = u.rout ? 0.45 : 1;
+  ctx.beginPath();
+  if (u.type === 'inf') {
+    ctx.arc(u.x, u.y, r, 0, TAU);
+  } else if (u.type === 'spear') {
+    ctx.moveTo(u.x, u.y - r - 1); ctx.lineTo(u.x + r, u.y); ctx.lineTo(u.x, u.y + r + 1); ctx.lineTo(u.x - r, u.y);
+    ctx.closePath();
+  } else if (u.type === 'arch') {
+    ctx.moveTo(u.x, u.y - r - 1); ctx.lineTo(u.x + r, u.y + r - 1); ctx.lineTo(u.x - r, u.y + r - 1);
+    ctx.closePath();
+  } else {
+    ctx.arc(u.x, u.y, r, 0, TAU);
+  }
+  let col;
+  if (u.flash > 0) col = '#ffffff';
+  else if (u.rout) col = '#9aa0a8';
+  else if (u.team === 'p') col = u.type === 'cav' ? '#7ec8ff' : '#5aa9ff';
+  else col = u.type === 'cav' ? '#ff8b7f' : '#ff5f56';
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.stroke();
+  if (u.type === 'cav') {
+    ctx.beginPath();
+    ctx.arc(u.x, u.y, r * 0.42, 0, TAU);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSelection() {
+  for (const sq of selected) {
+    let alive = 0, cx = 0, cy = 0;
+    for (const u of sq.units) if (!u.dead) { alive++; cx += u.x; cy += u.y; }
+    if (!alive) continue;
+    cx /= alive; cy /= alive;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 209, 102, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([7, 6]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, sq.radius + 8, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (sq.order === 'move') {
+      ctx.strokeStyle = 'rgba(255, 209, 102, 0.5)';
+      ctx.beginPath();
+      ctx.arc(sq.tx, sq.ty, 14, 0, TAU);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(sq.tx, sq.ty);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawSquadFlags() {
+  playerSquads().forEach((sq, i) => {
+    let alive = 0, cx = 0, cy = 0;
+    for (const u of sq.units) if (!u.dead) { alive++; cx += u.x; cy += u.y; }
+    if (!alive) return;
+    cx /= alive; cy /= alive;
+    ctx.save();
+    ctx.font = '700 13px "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const y = cy - sq.radius - 16;
+    ctx.beginPath();
+    ctx.arc(cx, y, 10, 0, TAU);
+    ctx.fillStyle = selected.indexOf(sq) >= 0 ? 'rgba(255,209,102,0.92)' : 'rgba(20,32,48,0.85)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = selected.indexOf(sq) >= 0 ? '#fff' : 'rgba(120,180,255,0.7)';
+    ctx.stroke();
+    ctx.fillStyle = selected.indexOf(sq) >= 0 ? '#1a1408' : '#9fd0ff';
+    ctx.fillText(String(i + 1), cx, y + 1);
+    ctx.restore();
+  });
+}
+
+function drawArrows() {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const a of arrows) {
+    const k = clamp(a.t / a.dur, 0, 1);
+    const x = a.sx + (a.ex - a.sx) * k;
+    const y = a.sy + (a.ey - a.sy) * k - Math.sin(k * Math.PI) * 26;
+    const k2 = clamp(k + 0.06, 0, 1);
+    const x2 = a.sx + (a.ex - a.sx) * k2;
+    const y2 = a.sy + (a.ey - a.sy) * k2 - Math.sin(k2 * Math.PI) * 26;
+    ctx.strokeStyle = a.team === 'p' ? '#cfe6ff' : '#ffd0c8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (x - x2) * 2.5, y + (y - y2) * 2.5);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = clamp(p.life / 0.5, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  if (markers.length) {
+    for (let i = markers.length - 1; i >= 0; i--) {
+      markers[i].t += dt;
+      if (markers[i].t > 0.8) markers.splice(i, 1);
+    }
+  }
+  if (moveMark) { moveMark.t += dt; if (moveMark.t > 0.7) moveMark = null; }
+}
+
+function render() {
+  ctx.fillStyle = '#0a0e12';
+  ctx.fillRect(0, 0, CW, CH);
+
+  ctx.save();
+  ctx.translate(view.ox, view.oy);
+  ctx.scale(view.s, view.s);
+
+  if (terrainCanvas) ctx.drawImage(terrainCanvas, 0, 0);
+  if (siege) drawCastle();
+
+  // 投石机飞石
+  if (siege && siege.stones.length) {
+    for (const s of siege.stones) {
+      const k = clamp(s.t / s.dur, 0, 1);
+      const sx = s.sx + (s.ex - s.sx) * k;
+      const sy = s.sy + (s.ey - s.sy) * k - Math.sin(k * Math.PI) * 150;
+      ctx.fillStyle = '#8f8a80';
+      ctx.beginPath(); ctx.arc(sx, sy, 7, 0, TAU); ctx.fill();
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      if (k > 0.55) {
+        ctx.strokeStyle = 'rgba(255, 120, 90, 0.6)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s.ex, s.ey, 18, 0, TAU); ctx.stroke();
+      }
+    }
+  }
+
+  // 移动标记
+  if (moveMark) {
+    const k = clamp(moveMark.t / 0.7, 0, 1);
+    ctx.strokeStyle = `rgba(255,209,102,${1 - k})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(moveMark.x, moveMark.y, 10 + k * 26, 0, TAU);
+    ctx.stroke();
+  }
+
+  drawSelection();
+  for (const sq of squads) for (const u of sq.units) if (!u.dead) drawUnit(u);
+  drawArrows();
+  drawParticles();
+  drawSquadFlags();
+
+  // 布阵倒计时
+  if (state === 'battle' && aiDelay > 0) {
+    ctx.save();
+    ctx.font = '700 26px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    const txt = '布阵中 · 敌军 ' + Math.ceil(aiDelay) + ' 秒后进攻';
+    ctx.strokeText(txt, WW / 2, 80);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(txt, WW / 2, 80);
+    ctx.restore();
+  }
+  if (bannerT > 0) {
+    ctx.save();
+    ctx.globalAlpha = clamp(bannerT / 0.4, 0, 1);
+    ctx.font = '900 48px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+    ctx.strokeText(bannerText, WW / 2, WH * 0.42);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(bannerText, WW / 2, WH * 0.42);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/* ==================== 主循环 ==================== */
+const TIME_SCALES = [0.5, 1, 1.5, 2, 3, 4];
+let timeScale = 1;
+
+function setTimeScale(v) {
+  timeScale = v;
+  const el = $('timeLabel');
+  if (el) el.textContent = '×' + v;
+}
+function stepTimeScale(dir) {
+  let i = TIME_SCALES.indexOf(timeScale);
+  if (i < 0) i = 1;
+  i = clamp(i + dir, 0, TIME_SCALES.length - 1);
+  setTimeScale(TIME_SCALES[i]);
+}
+
+let lastT = performance.now();
+function frame(now) {
+  let dt = (now - lastT) / 1000;
+  lastT = now;
+  if (dt > 0.05) dt = 0.05;
+  if (dt < 0) dt = 0;
+
+  if (state === 'battle') {
+    const total = dt * timeScale;
+    const steps = Math.max(1, Math.ceil(total / (1 / 60)));
+    const sub = total / steps;
+    for (let s = 0; s < steps; s++) {
+      updateSquads(sub);
+      updateUnits(sub);
+      updateAI(sub);
+      updateArrows(sub);
+      if (siege) updateSiege(sub);
+      checkEnd();
+      if (state !== 'battle') break;
+    }
+  } else if (state === 'over') {
+    // 让残局余波继续跑一下
+    updateSquads(dt);
+    updateUnits(dt);
+  }
+  if (bannerT > 0) bannerT -= dt;
+  updateParticles(dt * (state === 'battle' ? timeScale : 1));
+  if (state === 'campaign') {
+    renderCampaign();
+    updateCampUI();
+  } else {
+    render();
+    updateHUD();
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ==================== 战役（国家乱战） ==================== */
+const CAMP_W = 2200, CAMP_H = 1300;
+const CAMP_WIN = 25;
+const CAMP_CONTINENT = '艾瑟兰大陆';
+const CAMP_NATIONS = {
+  p: { name: '塞兰提亚王国', rgb: '79,157,255', size: 5 },
+  a: { name: '奥瑞恩帝国', rgb: '255,95,86', size: 8 },
+  b: { name: '缇娅公国', rgb: '176,108,255', size: 7 },
+  c: { name: '维斯特兰联邦', rgb: '90,200,160', size: 6 },
+  d: { name: '迦南汗国', rgb: '255,180,70', size: 5 },
+  e: { name: '铁岭公国', rgb: '130,170,220', size: 4 },
+  f: { name: '影月教团', rgb: '200,120,210', size: 3 },
+  g: { name: '灰烬部落', rgb: '170,140,110', size: 2 },
+  r: { name: '流寇', rgb: '210,180,120', size: 0 },
+  n: { name: '无主之城', rgb: '150,155,165', size: 0 }
+};
+const CAMP_FACTION = {};
+const CAMP_RGB = {};
+for (const k in CAMP_NATIONS) { CAMP_FACTION[k] = CAMP_NATIONS[k].name; CAMP_RGB[k] = CAMP_NATIONS[k].rgb; }
+const CAMP_TERRAIN = {
+  plain:  { ch: '平', name: '平原', def: 1.0,  income: 1.0,  speed: 1.0,  arc: 1.0,  fire: 1.0 },
+  forest: { ch: '林', name: '密林', def: 1.15, income: 0.9,  speed: 1.0,  arc: 0.85, fire: 1.0 },
+  hill:   { ch: '山', name: '山地', def: 1.3,  income: 0.85, speed: 0.92, arc: 1.0,  fire: 1.0 },
+  desert: { ch: '漠', name: '荒漠', def: 0.9,  income: 0.8,  speed: 0.95, arc: 1.0,  fire: 1.25 },
+  port:   { ch: '港', name: '港口', def: 1.0,  income: 1.2,  speed: 1.0,  arc: 1.0,  fire: 1.0 },
+  snow:   { ch: '雪', name: '雪原', def: 1.1,  income: 0.8,  speed: 0.9,  arc: 1.0,  fire: 1.0 },
+  marsh:  { ch: '泽', name: '沼泽', def: 1.2,  income: 0.85, speed: 0.85, arc: 1.0,  fire: 1.0 }
+};
+const CAMP_WEATHER = {
+  clear: { ch: '晴', name: '晴朗', speed: 1.0,  arc: 1.0,  fire: 1.0 },
+  rain:  { ch: '雨', name: '降雨', speed: 0.9,  arc: 0.75, fire: 0.6 },
+  snow:  { ch: '雪', name: '降雪', speed: 0.82, arc: 0.85, fire: 1.0 },
+  fog:   { ch: '雾', name: '大雾', speed: 0.95, arc: 0.55, fire: 1.0 },
+  sand:  { ch: '沙', name: '沙暴', speed: 0.85, arc: 0.65, fire: 1.0 },
+  heat:  { ch: '热', name: '酷热', speed: 0.92, arc: 0.9,  fire: 1.5 }
+};
+const CAMP_SAVE_KEY = 'warband_camp_v4';
+const CAMP_NAME_A = ['青', '白', '黑', '赤', '金', '银', '铁', '风', '霜', '雷', '雾', '星', '月', '日', '砂', '松', '枫', '桦', '岩', '溪', '雪', '霞', '云', '苍', '幽', '翠', '丹', '玄', '寒', '曦'];
+const CAMP_NAME_B = ['松', '石', '桥', '溪', '林', '山', '原', '湾', '港', '岭', '谷', '岩', '泉', '沙', '柳', '梅', '竹', '莲', '枫', '柏', '鹿', '鹰', '狼', '马', '鸦', '鱼', '龙', '虎', '藤', '苇'];
+const CAMP_NAME_C = ['城', '堡', '镇', '关', '港', '村', '集', '寨', '屯', '庄'];
+const CAMP_AI = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+
+let camp = null;
+let campBattle = null;
+let campQueue = [];
+let campProcessing = false;
+let campModalCb = null;
+let campCfgBackup = null;
+let campSaveT = 0;
+let campAutoAll = false;
+
+function campPairKey(x, y) { return x < y ? x + '|' + y : y + '|' + x; }
+function campGetRel(x, y) {
+  if (x === y) return 100;
+  if (x === 'r' || y === 'r' || x === 'n' || y === 'n') return -100;
+  const k = campPairKey(x, y);
+  if (camp.rel[k] == null) camp.rel[k] = 0;
+  return camp.rel[k];
+}
+function campSetRel(x, y, v) {
+  if (x === y) return;
+  camp.rel[campPairKey(x, y)] = clamp(v, -100, 100);
+}
+function campStatus(rel) {
+  if (rel >= 60) return '同盟';
+  if (rel >= 15) return '停战';
+  if (rel >= 0) return '中立';
+  return '敌对';
+}
+function campRng(seed) {
+  let s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), s | 1);
+    t = (t + Math.imul(t ^ (t >>> 7), t | 61)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function campHull(points) {
+  const p = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [];
+  for (const pt of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], pt) <= 0) lower.pop();
+    lower.push(pt);
+  }
+  const upper = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const pt = p[i];
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], pt) <= 0) upper.pop();
+    upper.push(pt);
+  }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+
+/* ---- 领土板块（OpenFront 风格） ---- */
+const CAMP_TILE = 10;
+const CAMP_GW = 220;
+const CAMP_GH = 130;
+const CAMP_TILE_COL = { 1: [64, 75, 45], 2: [47, 65, 39], 3: [78, 73, 56], 4: [92, 79, 48], 5: [47, 64, 59], 6: [92, 101, 105] };
+let campMapCv = null;
+let campMapDirty = true;
+
+function campHash(a, b, seed) {
+  const s = Math.sin(a * 127.1 + b * 311.7 + seed * 74.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+function campValNoise(x, y, seed) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = campHash(xi, yi, seed), b = campHash(xi + 1, yi, seed);
+  const c = campHash(xi, yi + 1, seed), d = campHash(xi + 1, yi + 1, seed);
+  return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+}
+function campFbm(x, y, seed) {
+  return campValNoise(x, y, seed) * 0.55 + campValNoise(x * 2.1, y * 2.1, seed + 3) * 0.3 + campValNoise(x * 4.3, y * 4.3, seed + 7) * 0.15;
+}
+
+function campEnsureMapCanvas() {
+  if (!camp) return;
+  if (!campMapCv) {
+    campMapCv = document.createElement('canvas');
+    campMapCv.width = CAMP_GW * CAMP_TILE;
+    campMapCv.height = CAMP_GH * CAMP_TILE;
+  }
+  if (!campMapDirty) return;
+  campMapDirty = false;
+  const c2 = campMapCv.getContext('2d');
+  const T = CAMP_TILE, GW = CAMP_GW, GH = CAMP_GH;
+  c2.fillStyle = '#08141f';
+  c2.fillRect(0, 0, GW * T, GH * T);
+  if (!camp.tiles) return;
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      const t = camp.tiles[ty * GW + tx];
+      if (!t) continue;
+      const col = CAMP_TILE_COL[t] || CAMP_TILE_COL[1];
+      c2.fillStyle = 'rgb(' + col[0] + ',' + col[1] + ',' + col[2] + ')';
+      c2.fillRect(tx * T, ty * T, T + 1, T + 1);
+    }
+  }
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      const i = ty * GW + tx;
+      if (!camp.tiles[i]) continue;
+      const ci = camp.cityAt ? camp.cityAt[i] : 0;
+      if (!ci) continue;
+      const o = camp.provs[ci - 1].owner;
+      c2.fillStyle = 'rgba(' + (CAMP_RGB[o] || CAMP_RGB.n) + ', 0.36)';
+      c2.fillRect(tx * T, ty * T, T + 1, T + 1);
+    }
+  }
+  const ownerAt = (i) => {
+    if (!camp.tiles[i]) return null;
+    const ci = camp.cityAt ? camp.cityAt[i] : 0;
+    return ci ? camp.provs[ci - 1].owner : 'n';
+  };
+  c2.lineWidth = 1.6;
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      const i = ty * GW + tx;
+      const o = ownerAt(i);
+      if (tx + 1 < GW) {
+        const o2 = ownerAt(i + 1);
+        if (o !== o2) {
+          c2.strokeStyle = (o && o2) ? 'rgba(8, 12, 18, 0.6)' : 'rgba(225, 232, 195, 0.25)';
+          c2.beginPath(); c2.moveTo((tx + 1) * T, ty * T); c2.lineTo((tx + 1) * T, (ty + 1) * T); c2.stroke();
+        }
+      }
+      if (ty + 1 < GH) {
+        const o2 = ownerAt(i + GW);
+        if (o !== o2) {
+          c2.strokeStyle = (o && o2) ? 'rgba(8, 12, 18, 0.6)' : 'rgba(225, 232, 195, 0.25)';
+          c2.beginPath(); c2.moveTo(tx * T, (ty + 1) * T); c2.lineTo((tx + 1) * T, (ty + 1) * T); c2.stroke();
+        }
+      }
+    }
+  }
+}
+
+function genCampaignWorld() {
+  const seed = Math.floor(Math.random() * 1e9) + 1;
+  const rnd = campRng(seed);
+  const GW = CAMP_GW, GH = CAMP_GH;
+  const tiles = new Array(GW * GH).fill(0);
+
+  // 1. 大陆与地形（噪声）
+  const blobs = [
+    { x: 0.30, y: 0.40, rx: 0.24, ry: 0.30 },
+    { x: 0.56, y: 0.52, rx: 0.28, ry: 0.32 },
+    { x: 0.78, y: 0.34, rx: 0.18, ry: 0.24 },
+    { x: 0.46, y: 0.76, rx: 0.22, ry: 0.16 }
+  ];
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      const nx = (tx + 0.5) / GW, ny = (ty + 0.5) / GH;
+      let e = 9;
+      for (const b of blobs) {
+        const dx = (nx - b.x) / b.rx, dy = (ny - b.y) / b.ry;
+        const ee = dx * dx + dy * dy;
+        if (ee < e) e = ee;
+      }
+      const wob = (campFbm(nx * 5, ny * 5, seed) - 0.5) * 0.7;
+      if (e > 0.95 + wob) continue;
+      const elev = campFbm(nx * 4 + 11, ny * 4 + 7, seed + 21);
+      const moist = campFbm(nx * 5 + 31, ny * 5 + 13, seed + 37);
+      let t;
+      if (ny < 0.2) t = elev > 0.52 ? 6 : (moist > 0.5 ? 2 : 3);
+      else if (ny > 0.76) t = moist < 0.5 ? 4 : (elev > 0.6 ? 3 : 1);
+      else if (moist > 0.78 && elev < 0.42) t = 5;
+      else if (elev > 0.62) t = 3;
+      else if (moist > 0.5) t = 2;
+      else t = 1;
+      tiles[ty * GW + tx] = t;
+    }
+  }
+
+  // 2. 城市选址
+  const sites = [];
+  let minD = 17, guard = 0;
+  while (sites.length < 50 && guard < 260000) {
+    guard++;
+    const tx = Math.floor(rnd() * GW), ty = Math.floor(rnd() * GH);
+    if (!tiles[ty * GW + tx]) continue;
+    let ok = true;
+    for (const s of sites) if ((s.tx - tx) * (s.tx - tx) + (s.ty - ty) * (s.ty - ty) < minD * minD) { ok = false; break; }
+    if (!ok) { if (guard % 20000 === 0) minD = Math.max(9, minD - 1); continue; }
+    sites.push({ tx, ty });
+  }
+  for (let k = 0; sites.length < 50 && k < 300000; k++) {
+    const tx = Math.floor(rnd() * GW), ty = Math.floor(rnd() * GH);
+    if (tiles[ty * GW + tx]) sites.push({ tx, ty });
+  }
+  const n = sites.length;
+
+  // 3. 地块归属城市（BFS 领地）
+  const cityAt = new Array(GW * GH).fill(0);
+  const qx = new Int16Array(GW * GH), qy = new Int16Array(GW * GH);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < n; i++) {
+    const s = sites[i];
+    cityAt[s.ty * GW + s.tx] = i + 1;
+    qx[qt] = s.tx; qy[qt] = s.ty; qt++;
+  }
+  while (qh < qt) {
+    const x = qx[qh], y = qy[qh]; qh++;
+    const ci = cityAt[y * GW + x];
+    if (x + 1 < GW) { const j = y * GW + x + 1; if (tiles[j] && !cityAt[j]) { cityAt[j] = ci; qx[qt] = x + 1; qy[qt] = y; qt++; } }
+    if (x > 0) { const j = y * GW + x - 1; if (tiles[j] && !cityAt[j]) { cityAt[j] = ci; qx[qt] = x - 1; qy[qt] = y; qt++; } }
+    if (y + 1 < GH) { const j = (y + 1) * GW + x; if (tiles[j] && !cityAt[j]) { cityAt[j] = ci; qx[qt] = x; qy[qt] = y + 1; qt++; } }
+    if (y > 0) { const j = (y - 1) * GW + x; if (tiles[j] && !cityAt[j]) { cityAt[j] = ci; qx[qt] = x; qy[qt] = y - 1; qt++; } }
+  }
+
+  // 4. 城市相邻 = 领地共享边界
+  const adj = [];
+  for (let i = 0; i < n; i++) adj.push({});
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      const a = cityAt[ty * GW + tx];
+      if (!a) continue;
+      if (tx + 1 < GW) { const b = cityAt[ty * GW + tx + 1]; if (b && b !== a) { adj[a - 1][b - 1] = 1; adj[b - 1][a - 1] = 1; } }
+      if (ty + 1 < GH) { const b = cityAt[(ty + 1) * GW + tx]; if (b && b !== a) { adj[a - 1][b - 1] = 1; adj[b - 1][a - 1] = 1; } }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (Object.keys(adj[i]).length) continue;
+    let best = -1, bd = Infinity;
+    for (let j = 0; j < n; j++) if (j !== i) {
+      const d = (sites[j].tx - sites[i].tx) * (sites[j].tx - sites[i].tx) + (sites[j].ty - sites[i].ty) * (sites[j].ty - sites[i].ty);
+      if (d < bd) { bd = d; best = j; }
+    }
+    if (best >= 0) { adj[i][best] = 1; adj[best][i] = 1; }
+  }
+
+  // 5. 每城地形（领地内众数）与海岸
+  const tally = [];
+  for (let i = 0; i < n; i++) tally.push({});
+  const cellSize = new Array(n).fill(0);
+  for (let i = 0; i < GW * GH; i++) {
+    const ci = cityAt[i];
+    if (!ci || !tiles[i]) continue;
+    tally[ci - 1][tiles[i]] = (tally[ci - 1][tiles[i]] || 0) + 1;
+    cellSize[ci - 1]++;
+  }
+  const coastal = new Array(n).fill(false);
+  for (let ty = 0; ty < GH; ty++) {
+    for (let tx = 0; tx < GW; tx++) {
+      if (tiles[ty * GW + tx]) continue;
+      const mark = (x2, y2) => {
+        if (x2 < 0 || y2 < 0 || x2 >= GW || y2 >= GH) return;
+        const ci = cityAt[y2 * GW + x2];
+        if (ci) coastal[ci - 1] = true;
+      };
+      mark(tx + 1, ty); mark(tx - 1, ty); mark(tx, ty + 1); mark(tx, ty - 1);
+    }
+  }
+  const TERR_NAMES = ['', 'plain', 'forest', 'hill', 'desert', 'marsh', 'snow'];
+  const cTerr = [];
+  for (let i = 0; i < n; i++) {
+    let bestT = 1, bc = -1;
+    for (const k in tally[i]) if (tally[i][k] > bc) { bc = tally[i][k]; bestT = +k; }
+    let nm = TERR_NAMES[bestT] || 'plain';
+    if (coastal[i] && (nm === 'plain' || nm === 'forest') && rnd() < 0.55) nm = 'port';
+    cTerr.push(nm);
+  }
+
+  // 6. 国家与首都
+  const natKeys = Object.keys(CAMP_NATIONS).filter(k => k !== 'r' && k !== 'n');
+  const seeds = [Math.floor(rnd() * n)];
+  while (seeds.length < natKeys.length) {
+    let best = -1, bd = -1;
+    for (let i = 0; i < n; i++) {
+      if (seeds.indexOf(i) >= 0) continue;
+      let mind = Infinity;
+      for (const s of seeds) {
+        const dd = (sites[s].tx - sites[i].tx) ** 2 + (sites[s].ty - sites[i].ty) ** 2;
+        if (dd < mind) mind = dd;
+      }
+      if (mind > bd) { bd = mind; best = i; }
+    }
+    seeds.push(best);
+  }
+  const owner = new Array(n).fill(null);
+  const owned = {};
+  for (const k of natKeys) owned[k] = [];
+  natKeys.forEach((k, i) => { owner[seeds[i]] = k; owned[k].push(seeds[i]); });
+  const order = natKeys.slice().sort((x, y) => CAMP_NATIONS[y].size - CAMP_NATIONS[x].size);
+  let left = n - seeds.length, guard2 = 0;
+  while (left > 0 && guard2 < 4000) {
+    guard2++;
+    let progressed = false;
+    for (const k of order) {
+      if (owned[k].length >= CAMP_NATIONS[k].size) continue;
+      let best = -1, bd = Infinity;
+      for (let i = 0; i < n; i++) {
+        if (owner[i] != null) continue;
+        for (const o of owned[k]) {
+          const d = (sites[o].tx - sites[i].tx) ** 2 + (sites[o].ty - sites[i].ty) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        }
+      }
+      if (best >= 0) { owner[best] = k; owned[k].push(best); left--; progressed = true; }
+    }
+    if (!progressed) break;
+  }
+  const rest = [];
+  for (let i = 0; i < n; i++) if (owner[i] == null) rest.push(i);
+  rest.forEach((ci, k) => { owner[ci] = (k % 5 < 2) ? 'r' : 'n'; });
+
+  // 7. 城市数据
+  const usedNames = {};
+  const nameOf = () => {
+    for (let t = 0; t < 80; t++) {
+      const nm = CAMP_NAME_A[Math.floor(rnd() * CAMP_NAME_A.length)] +
+        CAMP_NAME_B[Math.floor(rnd() * CAMP_NAME_B.length)] +
+        CAMP_NAME_C[Math.floor(rnd() * CAMP_NAME_C.length)];
+      if (!usedNames[nm]) { usedNames[nm] = 1; return nm; }
+    }
+    return '无名城' + (Object.keys(usedNames).length + 1);
+  };
+  const provs = [];
+  for (let i = 0; i < n; i++) {
+    const s = sites[i];
+    const ny = (s.ty + 0.5) / GH;
+    const terr = cTerr[i];
+    const tinfo = CAMP_TERRAIN[terr] || CAMP_TERRAIN.plain;
+    const isCap = seeds.indexOf(i) >= 0;
+    const fort = isCap ? 3 : (rnd() < 0.32 ? 2 : (rnd() < 0.5 ? 1 : 0));
+    const income = Math.round((14 + rnd() * 10) * tinfo.income * (0.85 + fort * 0.12)) + Math.floor(cellSize[i] / 150);
+    let weather;
+    if (terr === 'snow') weather = rnd() < 0.6 ? 'snow' : 'fog';
+    else if (terr === 'desert') weather = rnd() < 0.6 ? 'heat' : 'sand';
+    else if (ny < 0.25) weather = ['fog', 'snow', 'clear'][Math.floor(rnd() * 3)];
+    else if (ny > 0.75) weather = ['heat', 'sand', 'clear'][Math.floor(rnd() * 3)];
+    else weather = ['clear', 'rain', 'fog'][Math.floor(rnd() * 3)];
+    provs.push({
+      i, name: nameOf(), tx: s.tx, ty: s.ty,
+      x: (s.tx + 0.5) * CAMP_TILE, y: (s.ty + 0.5) * CAMP_TILE,
+      owner: owner[i], orig: owner[i], terr, weather,
+      fort, city: fort >= 2, capital: isCap, income,
+      gates: clamp(2 + fort, 2, 4), unrest: 0,
+      neigh: Object.keys(adj[i]).map(Number)
+    });
+  }
+
+  // 8. 初始军队
+  const armies = [];
+  const addArmy = (k, name, provIdx, troops, yours) => {
+    armies.push({
+      id: armies.length + 1, owner: k, name, prov: provIdx,
+      troops: campCloneTroops(troops), moved: false, yours: !!yours, loyalty: 60
+    });
+  };
+  addArmy('p', '近卫军', owned.p[0], [{ type: 'inf', n: 12 }, { type: 'arch', n: 8 }, { type: 'cav', n: 3 }], true);
+  addArmy('p', '边防军', owned.p[1], [{ type: 'inf', n: 10 }, { type: 'spear', n: 6 }, { type: 'arch', n: 6 }], false);
+  addArmy('a', '奥瑞恩·主力', owned.a[0], [{ type: 'inf', n: 10 }, { type: 'spear', n: 6 }, { type: 'arch', n: 6 }, { type: 'cav', n: 3 }]);
+  addArmy('a', '奥瑞恩·偏师', owned.a[1], [{ type: 'inf', n: 8 }, { type: 'arch', n: 5 }, { type: 'cav', n: 2 }]);
+  addArmy('b', '缇娅·主力', owned.b[0], [{ type: 'inf', n: 9 }, { type: 'spear', n: 5 }, { type: 'arch', n: 5 }, { type: 'cav', n: 2 }]);
+  addArmy('b', '缇娅·偏师', owned.b[1], [{ type: 'inf', n: 8 }, { type: 'spear', n: 4 }, { type: 'arch', n: 4 }]);
+  addArmy('c', '维斯特兰·军团', owned.c[0], [{ type: 'inf', n: 9 }, { type: 'spear', n: 5 }, { type: 'arch', n: 5 }]);
+  addArmy('c', '维斯特兰·卫队', owned.c[1], [{ type: 'inf', n: 7 }, { type: 'arch', n: 4 }, { type: 'cav', n: 2 }]);
+  addArmy('d', '迦南·骑队', owned.d[0], [{ type: 'inf', n: 8 }, { type: 'cav', n: 4 }, { type: 'arch', n: 4 }]);
+  addArmy('e', '铁岭·步军', owned.e[0], [{ type: 'inf', n: 9 }, { type: 'spear', n: 4 }, { type: 'arch', n: 4 }]);
+  addArmy('f', '影月·教徒', owned.f[0], [{ type: 'inf', n: 8 }, { type: 'arch', n: 5 }]);
+  addArmy('g', '灰烬·战团', owned.g[0], [{ type: 'inf', n: 8 }, { type: 'cav', n: 3 }]);
+  const rCities = [];
+  for (let i = 0; i < n; i++) if (owner[i] === 'r') rCities.push(i);
+  if (rCities.length) {
+    addArmy('r', '流寇·劫掠队', rCities[0], [{ type: 'inf', n: 6 }, { type: 'arch', n: 2 }, { type: 'cav', n: 1 }]);
+    if (rCities.length > 1) addArmy('r', '流寇·匪帮', rCities[1], [{ type: 'inf', n: 5 }, { type: 'arch', n: 2 }]);
+  }
+
+  // 9. 外交关系
+  const rel = {};
+  const allNats = ['p'].concat(CAMP_AI);
+  const hostileToP = { a: -20, b: -10 };
+  for (let i = 0; i < allNats.length; i++) {
+    for (let j = i + 1; j < allNats.length; j++) {
+      const x = allNats[i], y = allNats[j];
+      let v;
+      if (x === 'p' || y === 'p') {
+        const other = x === 'p' ? y : x;
+        v = hostileToP[other] != null ? hostileToP[other] : 0;
+      } else v = -30;
+      rel[campPairKey(x, y)] = v;
+    }
+  }
+  return { seed, provs, armies, rel, tiles, cityAt };
+}
+
+function campProvNeighbors(i) {
+  return camp.provs[i].neigh || [];
+}
+function campTroopCount(troops) { let n = 0; for (const t of troops) n += t.n; return n; }
+function campPower(troops) {
+  const P = { inf: 10, spear: 10, arch: 8, cav: 14 };
+  let s = 0;
+  for (const t of troops) s += t.n * (P[t.type] || 10);
+  return s;
+}
+function campCloneTroops(troops) { return troops.filter(t => t.n > 0).map(t => ({ type: t.type, n: t.n })); }
+function campAddTroops(troops, type, n) {
+  const e = troops.find(t => t.type === type);
+  if (e) e.n += n; else troops.push({ type, n });
+}
+function campMilitia(owner) {
+  if (owner === 'r') return [{ type: 'inf', n: 5 }, { type: 'arch', n: 2 }, { type: 'cav', n: 1 }];
+  if (owner === 'n') return [{ type: 'inf', n: 3 }, { type: 'arch', n: 1 }];
+  return [{ type: 'inf', n: 4 }, { type: 'arch', n: 2 }];
+}
+function campDefArmyAt(provIdx, owner) {
+  for (const a of camp.armies) {
+    if (a.owner === owner && a.prov === provIdx && campTroopCount(a.troops) > 0) return a;
+  }
+  return null;
+}
+function campRemoveArmy(a) {
+  const i = camp.armies.indexOf(a);
+  if (i >= 0) camp.armies.splice(i, 1);
+}
+function campLog(text) {
+  if (!camp) return;
+  camp.log.unshift(text);
+  if (camp.log.length > 6) camp.log.length = 6;
+  const el = $('campLogBox');
+  if (el) el.innerHTML = camp.log.slice(0, 5).map(s => '<div>' + s + '</div>').join('');
+}
+function campApplyLoss(troops, frac) {
+  const alive = troops.map(t => ({ type: t.type, n: t.n }));
+  let total = campTroopCount(alive);
+  let remove = Math.round(total * clamp(frac, 0, 1));
+  while (remove > 0) {
+    const live = alive.filter(t => t.n > 0);
+    if (!live.length) break;
+    live[Math.floor(Math.random() * live.length)].n--;
+    remove--;
+  }
+  return alive.filter(t => t.n > 0);
+}
+function campTerrDef(prov) {
+  const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
+  return t.def * (1.08 + 0.06 * (prov.fort || 0));
+}
+function campWeatherMods(prov) {
+  const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
+  const w = CAMP_WEATHER[prov.weather] || CAMP_WEATHER.clear;
+  return { speed: t.speed * w.speed, arc: t.arc * w.arc, fire: t.fire * w.fire };
+}
+function campProvLabel(prov) {
+  const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
+  const w = CAMP_WEATHER[prov.weather] || CAMP_WEATHER.clear;
+  return t.name + '·' + w.name;
+}
+function campView() {
+  const s = Math.min(CW / CAMP_W, CH / CAMP_H) * 0.94;
+  return { s, ox: (CW - CAMP_W * s) / 2, oy: (CH - CAMP_H * s) / 2 };
+}
+function campToWorld(cx, cy) {
+  const v = campView();
+  return { x: (cx - v.ox) / v.s, y: (cy - v.oy) / v.s };
+}
+
+function saveCampaign() {
+  if (!camp) return;
+  try { localStorage.setItem(CAMP_SAVE_KEY, JSON.stringify({ v: 3, camp })); } catch (e) {}
+}
+function hasCampaignSave() {
+  try { return !!localStorage.getItem(CAMP_SAVE_KEY); } catch (e) { return false; }
+}
+function clearCampaignSave() {
+  try { localStorage.removeItem(CAMP_SAVE_KEY); } catch (e) {}
+}
+function loadCampaign() {
+  try {
+    const raw = localStorage.getItem(CAMP_SAVE_KEY);
+    if (!raw) return false;
+    const o = JSON.parse(raw);
+    if (!o || o.v !== 3 || !o.camp || !o.camp.provs || !o.camp.armies || !o.camp.tiles || !o.camp.cityAt) return false;
+    camp = o.camp;
+    if (!camp.rel) camp.rel = {};
+    camp.sel = null;
+    campBattle = null; campQueue = []; campProcessing = false; campCfgBackup = null; campAutoAll = false;
+    state = 'campaign';
+    siege = null; castle = null; squads = []; arrows = []; particles = []; selected = [];
+    $('setup').classList.add('hidden');
+    $('result').classList.add('hidden');
+    $('prep').classList.add('hidden');
+    $('campEnd').classList.add('hidden');
+    $('campModal').classList.add('hidden');
+    $('campDiplo').classList.add('hidden');
+    campMapDirty = true;
+    showCampHud(true);
+    updateCampUI();
+    campLog('读取存档：第 ' + camp.turn + ' 回合');
+    return true;
+  } catch (e) { return false; }
+}
+
+function startCampaign(role) {
+  const w = genCampaignWorld();
+  camp = {
+    v: 3,
+    role: role === 'general' ? 'general' : 'emperor',
+    turn: 1, gold: 200, provs: w.provs, armies: w.armies, sel: null, log: [], reinfUsed: false,
+    rel: w.rel, tiles: w.tiles, cityAt: w.cityAt, seed: w.seed
+  };
+  if (camp.role === 'emperor') {
+    for (const a of camp.armies) if (a.owner === 'p') a.yours = true;
+  }
+  campBattle = null; campQueue = []; campProcessing = false; campCfgBackup = null; campAutoAll = false;
+  state = 'campaign';
+  siege = null; castle = null; squads = []; arrows = []; particles = []; selected = [];
+  $('setup').classList.add('hidden');
+  $('result').classList.add('hidden');
+  $('prep').classList.add('hidden');
+  $('campEnd').classList.add('hidden');
+  $('campModal').classList.add('hidden');
+  $('campDiplo').classList.add('hidden');
+  campMapDirty = true;
+  showCampHud(true);
+  updateCampUI();
+  campLog('战役开始：你执掌' + CAMP_FACTION.p + '（' + (camp.role === 'emperor' ? '皇帝' : '将军') + '）');
+  saveCampaign();
+}
+
+function showCampHud(on) {
+  $('campHud').classList.toggle('hidden', !on);
+  $('campPanel').classList.toggle('hidden', !on);
+  $('campLogBox').classList.toggle('hidden', !on);
+  $('top').classList.toggle('hidden', on);
+  $('hint').classList.toggle('hidden', on);
+  $('timeBox').classList.toggle('hidden', on);
+  if (on) {
+    $('siegeHud').classList.add('hidden');
+    $('prep').classList.add('hidden');
+    $('result').classList.add('hidden');
+  }
+}
+
+function updateCampUI() {
+  if (!camp || state !== 'campaign') return;
+  if (performance.now() - campSaveT > 6000) { campSaveT = performance.now(); saveCampaign(); }
+  $('campTurn').textContent = '第 ' + camp.turn + ' 回合';
+  $('campGold').textContent = '金币 ' + camp.gold;
+  const pn = camp.provs.filter(p => p.owner === 'p').length;
+  $('campLand').textContent = '领土 ' + pn + '/' + camp.provs.length;
+  $('campRole').textContent = camp.role === 'emperor' ? '皇帝' : '将军';
+  $('btnDiplo').classList.toggle('hidden', camp.role !== 'emperor');
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel || campTroopCount(sel.troops) <= 0) {
+    $('campArmyName').textContent = '点击地图上的己方部队';
+    $('campArmyTroops').textContent = '';
+  } else {
+    const prov = camp.provs[sel.prov];
+    $('campArmyName').textContent = sel.name + ' · ' + prov.name + '（' + campProvLabel(prov) + '）' +
+      (sel.moved ? '（已行动）' : '') + (sel.owner === 'p' ? ' · 忠诚 ' + Math.round(sel.loyalty || 60) : '');
+    $('campArmyTroops').textContent = sel.troops.map(t => TYPES[t.type].name + '×' + t.n).join('  ');
+  }
+  $('btnRecruit').disabled = !sel || camp.gold < 30;
+  $('btnReinforce').classList.toggle('hidden', camp.role !== 'general');
+  $('btnReinforce').disabled = camp.reinfUsed || !sel;
+  $('btnReward').classList.toggle('hidden', camp.role !== 'emperor');
+  $('btnReward').disabled = !sel || camp.gold < 20;
+  $('btnPacify').disabled = !sel || camp.gold < 25;
+}
+
+function renderCampaign() {
+  if (!camp) return;
+  ctx.fillStyle = '#06121c';
+  ctx.fillRect(0, 0, CW, CH);
+  const cv = campView();
+  ctx.save();
+  ctx.translate(cv.ox, cv.oy);
+  ctx.scale(cv.s, cv.s);
+
+  campEnsureMapCanvas();
+  if (campMapCv) ctx.drawImage(campMapCv, 0, 0);
+
+  // 标题 + 图例
+  ctx.fillStyle = 'rgba(6, 12, 18, 0.55)';
+  ctx.fillRect(34, 26, 250, 358);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(235, 230, 200, 0.9)';
+  ctx.font = '700 28px "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(CAMP_CONTINENT, 54, 58);
+  ctx.font = '600 15px "PingFang SC", sans-serif';
+  let ly = 98;
+  for (const k of ['p'].concat(CAMP_AI).concat(['n', 'r'])) {
+    ctx.beginPath();
+    ctx.arc(64, ly, 7, 0, TAU);
+    ctx.fillStyle = 'rgba(' + CAMP_RGB[k] + ', 1)';
+    ctx.fill();
+    ctx.fillStyle = 'rgba(222, 230, 238, 0.88)';
+    ctx.fillText(CAMP_FACTION[k], 80, ly);
+    ly += 26;
+  }
+  ctx.textAlign = 'center';
+
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  const targets = sel ? campProvNeighbors(sel.prov) : [];
+  const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 300);
+
+  for (const p of camp.provs) {
+    const rgb = CAMP_RGB[p.owner] || CAMP_RGB.r;
+    const isTarget = targets.indexOf(p.i) >= 0 && !(sel && sel.moved);
+    const isSelProv = sel && sel.prov === p.i;
+    if (isTarget) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 26, 0, TAU);
+      ctx.strokeStyle = p.owner === 'p'
+        ? 'rgba(180, 230, 160, ' + (0.4 + 0.3 * pulse) + ')'
+        : 'rgba(255, 120, 100, ' + (0.5 + 0.35 * pulse) + ')';
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([7, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (isSelProv) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 30, 0, TAU);
+      ctx.strokeStyle = 'rgba(255, 209, 102, ' + (0.55 + 0.35 * pulse) + ')';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+    }
+    // 城市点
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.capital ? 8 : 6, 0, TAU);
+    ctx.fillStyle = p.capital ? '#ffd166' : 'rgba(' + rgb + ', 1)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(6, 10, 16, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // 名称
+    ctx.textBaseline = 'middle';
+    ctx.font = '700 19px "PingFang SC", "Microsoft YaHei", sans-serif';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(4, 8, 12, 0.72)';
+    ctx.strokeText(p.name, p.x, p.y - 20);
+    ctx.fillStyle = '#f2f6fb';
+    ctx.fillText(p.name, p.x, p.y - 20);
+    // 地形 / 天气
+    ctx.font = '600 13px "PingFang SC", sans-serif';
+    const ti = CAMP_TERRAIN[p.terr] || CAMP_TERRAIN.plain;
+    const wi = CAMP_WEATHER[p.weather] || CAMP_WEATHER.clear;
+    ctx.lineWidth = 3;
+    ctx.strokeText(ti.ch + ' ' + wi.ch, p.x, p.y + 18);
+    ctx.fillStyle = 'rgba(222, 230, 200, 0.92)';
+    ctx.fillText(ti.ch + ' ' + wi.ch, p.x, p.y + 18);
+    // 叛乱提示
+    if (p.owner === 'p' && p.unrest > 30) {
+      ctx.font = '700 14px "PingFang SC", sans-serif';
+      ctx.fillStyle = 'rgba(255, 170, 90, 0.95)';
+      ctx.fillText('乱' + Math.round(p.unrest), p.x + 30, p.y - 4);
+    }
+    // 军队徽标
+    const armies = camp.armies.filter(a => a.prov === p.i && campTroopCount(a.troops) > 0);
+    let bi = 0;
+    for (const a of armies) {
+      const ar = CAMP_RGB[a.owner] || CAMP_RGB.r;
+      const bx = p.x - (armies.length - 1) * 15 + bi * 30, by = p.y + 40;
+      ctx.beginPath();
+      ctx.arc(bx, by, 13, 0, TAU);
+      ctx.fillStyle = 'rgba(8, 13, 20, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(' + ar + ', 1)';
+      ctx.lineWidth = a.yours ? 3 : 2;
+      ctx.stroke();
+      ctx.fillStyle = a.yours ? '#ffe6a0' : '#e6eef7';
+      ctx.font = '700 13px "PingFang SC", sans-serif';
+      ctx.fillText(String(campTroopCount(a.troops)), bx, by + 1);
+      bi++;
+    }
+  }
+  ctx.restore();
+}
+
+function provinceAt(x, y) {
+  let best = -1, bd = 48;
+  for (const p of camp.provs) {
+    const d = Math.hypot(p.x - x, p.y - y);
+    if (d < bd) { bd = d; best = p.i; }
+  }
+  return best;
+}
+
+function campaignClick(e) {
+  if (!camp || state !== 'campaign') return;
+  const pt = campToWorld(e.clientX, e.clientY);
+  const pi = provinceAt(pt.x, pt.y);
+  if (pi < 0) return;
+  const prov = camp.provs[pi];
+  let sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+
+  if (!sel) {
+    const here = camp.armies.filter(a => a.prov === pi && a.yours && campTroopCount(a.troops) > 0);
+    if (here.length) {
+      camp.sel = here[0].id;
+      campLog('选中 ' + here[0].name);
+      updateCampUI();
+    }
+    return;
+  }
+  if (prov.i === sel.prov) {
+    const here = camp.armies.filter(a => a.prov === pi && a.yours && campTroopCount(a.troops) > 0);
+    if (here.length > 1) {
+      const cur = here.findIndex(a => a.id === camp.sel);
+      camp.sel = here[(cur + 1) % here.length].id;
+      updateCampUI();
+      return;
+    }
+    camp.sel = null;
+    updateCampUI();
+    return;
+  }
+  if (sel.moved) { campLog(sel.name + ' 本回合已行动'); return; }
+  if (campProvNeighbors(sel.prov).indexOf(pi) < 0) { campLog(sel.name + ' 只能进军相邻城市'); return; }
+  if (prov.owner === 'p') {
+    sel.prov = pi;
+    sel.moved = true;
+    campLog(sel.name + ' 移驻 ' + prov.name);
+    updateCampUI();
+  } else {
+    campOpenAttack(sel, pi);
+  }
+}
+
+function campOpenAttack(army, pi) {
+  const prov = camp.provs[pi];
+  const defArmy = campDefArmyAt(pi, prov.owner);
+  const defTroops = defArmy ? campCloneTroops(defArmy.troops) : campMilitia(prov.owner);
+  const b = {
+    playerAttacks: true, provIdx: pi, atkArmy: army, defArmy,
+    atkTroops: campCloneTroops(army.troops), defTroops,
+    atkOwner: army.owner, defOwner: prov.owner
+  };
+  openCampModal(
+    '进攻 ' + prov.name + ' · ' + CAMP_FACTION[prov.owner],
+    '我军 ' + campTroopCount(b.atkTroops) + ' 人 ｜ 守军 ' + campTroopCount(b.defTroops) + ' 人（' +
+      (defArmy ? defArmy.name : '城防民兵') + '）· ' + campProvLabel(prov) +
+      ' 防御 ×' + campTerrDef(prov).toFixed(2),
+    () => { army.moved = true; beginCampBattle(b); },
+    () => { army.moved = true; campDoAuto(b); updateCampUI(); checkCampaignEnd(); },
+    () => {}
+  );
+}
+
+function campDoAuto(b) {
+  const prov = camp.provs[b.provIdx];
+  const atkPow = campPower(b.atkTroops) * rand(0.9, 1.1);
+  const defPow = campPower(b.defTroops) * campTerrDef(prov) * 1.15 * rand(0.9, 1.1);
+  const attackerWon = atkPow > defPow;
+  const total = atkPow + defPow;
+  const atkLoss = attackerWon ? clamp(defPow / total, 0.1, 0.6) : 0.9;
+  const defLoss = attackerWon ? 0.9 : clamp(atkPow / total, 0.1, 0.6);
+  applyCampBattleResult(attackerWon, campApplyLoss(b.atkTroops, atkLoss), campApplyLoss(b.defTroops, defLoss), b);
+  saveCampaign();
+}
+
+function applyCampBattleResult(attackerWon, atkSurv, defSurv, b) {
+  const prov = camp.provs[b.provIdx];
+  const atk = b.atkArmy, def = b.defArmy;
+  // 外交后果
+  if (b.atkOwner === 'p' && b.defOwner !== 'p' && b.defOwner !== 'r' && b.defOwner !== 'n') {
+    const cur = campGetRel('p', b.defOwner);
+    campSetRel('p', b.defOwner, cur >= 60 ? -60 : cur - 25);
+  }
+  if (b.defOwner === 'p' && b.atkOwner !== 'p' && b.atkOwner !== 'r' && b.atkOwner !== 'n') {
+    campSetRel('p', b.atkOwner, campGetRel('p', b.atkOwner) - 10);
+  }
+  // 忠诚
+  if (attackerWon) {
+    if (atk.owner === 'p') atk.loyalty = Math.min(100, (atk.loyalty || 60) + 4);
+    if (def && def.owner === 'p') def.loyalty = Math.max(0, (def.loyalty || 60) - 8);
+  } else {
+    if (atk.owner === 'p') atk.loyalty = Math.max(0, (atk.loyalty || 60) - 6);
+    if (def && def.owner === 'p') def.loyalty = Math.min(100, (def.loyalty || 60) + 5);
+  }
+  if (attackerWon) {
+    const oldOwner = prov.owner;
+    prov.owner = atk.owner;
+    campMapDirty = true;
+    prov.unrest = Math.min(100, (prov.unrest || 0) + 30);
+    atk.troops = atkSurv.length ? atkSurv : [{ type: 'inf', n: 1 }];
+    atk.prov = b.provIdx;
+    if (def) campRemoveArmy(def);
+    campLog(atk.name + ' 攻占了 ' + prov.name + '！');
+    if (oldOwner === 'p') campLog(prov.name + ' 落入' + CAMP_FACTION[atk.owner] + '之手');
+    if (atk.owner === 'p' && oldOwner === 'r') {
+      camp.gold = Math.min(9999, camp.gold + 60);
+      campLog('缴获流寇赃物 +60 金币');
+    }
+  } else {
+    atk.troops = atkSurv;
+    if (!atkSurv.length) campRemoveArmy(atk);
+    if (def) {
+      def.troops = defSurv;
+      if (!defSurv.length) campRemoveArmy(def);
+    }
+    campLog(prov.name + ' 守住了，' + atk.name + ' 败退');
+  }
+  if (camp.sel != null && !camp.armies.some(a => a.id === camp.sel)) camp.sel = null;
+}
+
+function campTerrainBattle(b) {
+  const prov = camp.provs[b.provIdx];
+  const defTeam = b.playerAttacks ? 'e' : 'p';
+  const mult = Math.min(1.45, campTerrDef(prov));
+  for (const sq of squads) {
+    if (sq.team !== defTeam || sq.type === 'ram') continue;
+    for (const u of sq.units) {
+      u.maxHp = Math.round(u.maxHp * mult);
+      u.hp = u.maxHp;
+    }
+  }
+  const gmult = 1 + 0.12 * (prov.fort || 0);
+  for (const g of allGates()) {
+    if (g.ladder) continue;
+    g.maxHp = Math.round(g.maxHp * gmult);
+    g.hp = g.maxHp;
+  }
+  const mods = campWeatherMods(prov);
+  battleMods.speed = mods.speed;
+  battleMods.arc = mods.arc;
+  battleMods.fire = mods.fire;
+}
+
+function beginCampBattle(b) {
+  campBattle = b;
+  const prov = camp.provs[b.provIdx];
+  if (!campCfgBackup) {
+    campCfgBackup = {
+      player: JSON.parse(JSON.stringify(config.player)),
+      enemy: JSON.parse(JSON.stringify(config.enemy)),
+      mode: config.mode,
+      siege: JSON.parse(JSON.stringify(config.siege))
+    };
+  }
+  config.mode = 'siege';
+  config.siege.side = b.playerAttacks ? 'attack' : 'defend';
+  config.siege.holdTime = 150;
+  config.siege.gates = prov.gates;
+  config.siege.reinfAttack = 0;
+  config.siege.reinfDefend = 0;
+  if (b.playerAttacks) {
+    config.player = campCloneTroops(b.atkTroops);
+    config.enemy = campCloneTroops(b.defTroops);
+  } else {
+    config.player = campCloneTroops(b.defTroops);
+    config.enemy = campCloneTroops(b.atkTroops);
+  }
+  showCampHud(false);
+  startBattle();
+  beginSiege();
+  aiDelay = 5.0;
+  campTerrainBattle(b);
+}
+
+function campSurvivors(team) {
+  const cnt = {};
+  for (const sq of squads) {
+    if (sq.team !== team || sq.type === 'ram') continue;
+    let n = 0;
+    for (const u of sq.units) if (!u.dead) n++;
+    if (n > 0) cnt[sq.type] = (cnt[sq.type] || 0) + n;
+  }
+  const out = [];
+  for (const k in cnt) out.push({ type: k, n: cnt[k] });
+  return out;
+}
+
+function campaignBattleDone(winnerTeam, reason) {
+  const b = campBattle;
+  campBattle = null;
+  if (!b || !camp) return;
+  const pSurv = campSurvivors('p');
+  const eSurv = campSurvivors('e');
+  const atkSurv = b.playerAttacks ? pSurv : eSurv;
+  const defSurv = b.playerAttacks ? eSurv : pSurv;
+  const attackerWon = b.playerAttacks ? (winnerTeam === 'p') : (winnerTeam === 'e');
+  applyCampBattleResult(attackerWon, atkSurv, defSurv, b);
+  if (campCfgBackup) {
+    config.player = campCfgBackup.player;
+    config.enemy = campCfgBackup.enemy;
+    config.mode = campCfgBackup.mode;
+    config.siege = campCfgBackup.siege;
+    campCfgBackup = null;
+  }
+  $('siegeHud').classList.add('hidden');
+  $('result').classList.add('hidden');
+  $('btnCampRetreat').classList.add('hidden');
+  state = 'campaign';
+  showCampHud(true);
+  updateCampUI();
+  saveCampaign();
+  if (checkCampaignEnd()) return;
+  if (campQueue.length) setTimeout(campNextQueue, 350);
+  else if (campProcessing) campFinishTurn();
+}
+
+function campEndTurn() {
+  if (!camp || state !== 'campaign' || campProcessing) return;
+  campProcessing = true;
+  campAutoAll = false;
+  camp.sel = null;
+  campQueue = [];
+  campAiPhase();
+  campAfterAi();
+}
+
+function campAiPhase() {
+  for (const army of camp.armies.slice()) {
+    if (army.yours || army.moved) continue;
+    if (campTroopCount(army.troops) <= 0) continue;
+    const nbs = campProvNeighbors(army.prov);
+    const targets = nbs.filter(i => {
+      const o = camp.provs[i].owner;
+      if (o === army.owner) return false;
+      return campGetRel(army.owner, o) < 0;
+    });
+    if (targets.length) {
+      let best = targets[0], bestDef = Infinity;
+      for (const ti of targets) {
+        const prow = camp.provs[ti];
+        const da = campDefArmyAt(ti, prow.owner);
+        const p = campPower(da ? da.troops : campMilitia(prow.owner)) * campTerrDef(prow);
+        if (p < bestDef) { bestDef = p; best = ti; }
+      }
+      const need = army.owner === 'r' ? 0.5 : 0.65;
+      if (campPower(army.troops) < bestDef * need) { army.moved = true; continue; }
+      const prov = camp.provs[best];
+      const defArmy = campDefArmyAt(best, prov.owner);
+      const defTroops = defArmy ? campCloneTroops(defArmy.troops) : campMilitia(prov.owner);
+      army.moved = true;
+      const b = {
+        playerAttacks: false, provIdx: best, atkArmy: army, defArmy,
+        atkTroops: campCloneTroops(army.troops), defTroops,
+        atkOwner: army.owner, defOwner: prov.owner
+      };
+      if (prov.owner === 'p') campQueue.push(b);
+      else campDoAuto(b);
+    } else {
+      const own = nbs.filter(i => camp.provs[i].owner === army.owner);
+      if (own.length) {
+        army.prov = own[Math.floor(Math.random() * own.length)];
+        army.moved = true;
+      }
+    }
+  }
+}
+
+function campAfterAi() {
+  if (campQueue.length) { campNextQueue(); return; }
+  campFinishTurn();
+}
+
+function campNextQueue() {
+  if (!campQueue.length) { campFinishTurn(); return; }
+  if (campAutoAll) {
+    while (campQueue.length) {
+      const b0 = campQueue.shift();
+      campDoAuto(b0);
+    }
+    updateCampUI();
+    campAfterAi();
+    return;
+  }
+  const b = campQueue[0];
+  const prov = camp.provs[b.provIdx];
+  openCampModal(
+    '敌军进攻 · ' + prov.name + '（' + campProvLabel(prov) + '）',
+    CAMP_FACTION[b.atkOwner] + ' ' + b.atkArmy.name + '（' + campTroopCount(b.atkTroops) + ' 人）来袭 ｜ 我方守军 ' +
+      campTroopCount(b.defTroops) + ' 人' + (campQueue.length > 1 ? ' ｜ 还有 ' + (campQueue.length - 1) + ' 路敌军' : ''),
+    () => { campQueue.shift(); beginCampBattle(b); },
+    () => { campQueue.shift(); campDoAuto(b); updateCampUI(); campAfterAi(); },
+    () => { campAutoAll = true; campQueue.shift(); campDoAuto(b); updateCampUI(); campAfterAi(); }
+  );
+  const cbtn = $('campBtnCancel');
+  if (cbtn) cbtn.textContent = '全部自动';
+}
+
+function campUnrestTick() {
+  for (const p of camp.provs) {
+    if (p.owner === 'r') { p.unrest = Math.max(0, (p.unrest || 0) - 2); continue; }
+    if (p.owner !== p.orig) p.unrest = Math.min(100, (p.unrest || 0) + 6);
+    else p.unrest = Math.max(0, (p.unrest || 0) - 4);
+    const hasArmy = camp.armies.some(a => a.prov === p.i && a.owner === p.owner && campTroopCount(a.troops) > 0);
+    if (hasArmy) p.unrest = Math.max(0, (p.unrest || 0) - 5);
+    if (p.unrest >= 100) {
+      const oldOwner = p.owner;
+      const at = camp.armies.find(a => a.prov === p.i && a.owner === oldOwner && campTroopCount(a.troops) > 0);
+      if (at) {
+        const own = campProvNeighbors(p.i).filter(j => camp.provs[j].owner === oldOwner);
+        if (own.length) at.prov = own[Math.floor(Math.random() * own.length)];
+        else campRemoveArmy(at);
+      }
+      p.owner = 'r';
+      campMapDirty = true;
+      p.unrest = 50;
+      campLog(p.name + ' 爆发叛乱，沦为流寇地盘！');
+    }
+  }
+}
+
+function campLoyaltyTick() {
+  for (const a of camp.armies.slice()) {
+    if (a.owner !== 'p') continue;
+    if (camp.role === 'general' && a.yours) continue;
+    if (a.loyalty == null) a.loyalty = 60;
+    if (a.loyalty < 15 && Math.random() < 0.25) {
+      let to = 'a', best = -999;
+      for (const k of CAMP_AI) {
+        const r = campGetRel('p', k);
+        if (r > best) { best = r; to = k; }
+      }
+      a.owner = to;
+      a.yours = false;
+      a.loyalty = 55;
+      campLog(a.name + ' 哗变，投奔了' + CAMP_FACTION[to] + '！');
+    } else if (a.loyalty < 40) {
+      a.loyalty = Math.min(100, a.loyalty + 2);
+    }
+  }
+}
+
+function campBanditTick() {
+  const bands = camp.armies.filter(a => a.owner === 'r' && campTroopCount(a.troops) > 0);
+  if (bands.length >= 4) return;
+  if (Math.random() > 0.5) return;
+  const rc = camp.provs.filter(p => p.owner === 'r');
+  if (!rc.length) return;
+  const base = rc[Math.floor(Math.random() * rc.length)];
+  camp.armies.push({
+    id: camp.armies.length + 1, owner: 'r', name: '流寇·劫掠队', prov: base.i,
+    troops: [{ type: 'inf', n: 6 }, { type: 'arch', n: 2 }, { type: 'cav', n: 1 }],
+    moved: false, yours: false, loyalty: 50
+  });
+  campLog('流寇从' + base.name + '出动，四处劫掠');
+}
+
+function campFinishTurn() {
+  if (!camp) return;
+  campProcessing = false;
+  let inc = 0;
+  for (const p of camp.provs) {
+    if (p.owner !== 'p') continue;
+    inc += Math.round(p.income * (1 - (p.unrest || 0) * 0.005));
+  }
+  camp.gold = Math.min(9999, camp.gold + inc);
+  camp.turn++;
+  for (const a of camp.armies) a.moved = false;
+  camp.reinfUsed = false;
+  camp.sel = null;
+  for (const k in camp.rel) {
+    const parts = k.split('|');
+    if (parts[0] !== 'p' && parts[1] !== 'p') continue;
+    const v = camp.rel[k];
+    if (v >= 60 || v === 0) continue;
+    camp.rel[k] = v + (v > 0 ? -1 : 1);
+  }
+  campUnrestTick();
+  campLoyaltyTick();
+  campBanditTick();
+  campGrowthTick();
+  campLog('第 ' + camp.turn + ' 回合 · 收入 +' + inc + ' 金币');
+  saveCampaign();
+  updateCampUI();
+  checkCampaignEnd();
+}
+
+function campGrowthTick() {
+  if (!camp || !camp.tiles || !camp.cityAt) return;
+  const cnt = {};
+  for (let i = 0; i < camp.tiles.length; i++) {
+    if (!camp.tiles[i]) continue;
+    const ci = camp.cityAt[i];
+    if (!ci) continue;
+    const o = camp.provs[ci - 1].owner;
+    cnt[o] = (cnt[o] || 0) + 1;
+  }
+  for (const o in cnt) {
+    const armies = camp.armies.filter(a => a.owner === o && campTroopCount(a.troops) > 0);
+    if (!armies.length) continue;
+    const gain = Math.min(8, Math.floor(cnt[o] / 250));
+    if (gain <= 0) continue;
+    for (let i = 0; i < gain; i++) {
+      const a = armies[Math.floor(Math.random() * armies.length)];
+      const types = ['inf', 'spear', 'arch', 'cav'].filter(t => {
+        const e = a.troops.find(x => x.type === t);
+        return (e ? e.n : 0) < 24;
+      });
+      if (!types.length) continue;
+      campAddTroops(a.troops, types[Math.floor(Math.random() * types.length)], 1);
+    }
+  }
+}
+
+function campRecruit() {
+  if (!camp || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队再征兵'); return; }
+  if (camp.gold < 30) { campLog('金币不足'); return; }
+  camp.gold -= 30;
+  campAddTroops(sel.troops, 'inf', 4);
+  campAddTroops(sel.troops, 'arch', 2);
+  campLog(sel.name + ' 征得 6 名新兵');
+  updateCampUI();
+  saveCampaign();
+}
+
+function campAskReinforce() {
+  if (!camp || camp.role !== 'general' || camp.reinfUsed) return;
+  camp.reinfUsed = true;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : camp.armies.find(a => a.yours);
+  if (!sel) { campLog('没有可求援的部队'); updateCampUI(); return; }
+  const chance = 0.35 + (sel.loyalty || 60) / 250;
+  if (Math.random() < chance) {
+    campAddTroops(sel.troops, 'inf', 4);
+    campAddTroops(sel.troops, 'spear', 2);
+    campAddTroops(sel.troops, 'arch', 2);
+    campLog('求援成功！皇帝派出 8 名援军（成功率 ' + Math.round(chance * 100) + '%）');
+  } else {
+    campLog('求援失败：皇帝拒绝了你的请求（成功率 ' + Math.round(chance * 100) + '%）');
+  }
+  updateCampUI();
+  saveCampaign();
+}
+
+function campReward() {
+  if (!camp || camp.role !== 'emperor' || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队'); return; }
+  if (camp.gold < 20) { campLog('金币不足'); return; }
+  camp.gold -= 20;
+  sel.loyalty = Math.min(100, (sel.loyalty || 60) + 15);
+  campLog(sel.name + ' 获得赏赐，忠诚 +15（现在 ' + sel.loyalty + '）');
+  updateCampUI();
+  saveCampaign();
+}
+
+function campPacify() {
+  if (!camp || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队'); return; }
+  if (camp.gold < 25) { campLog('金币不足'); return; }
+  const prov = camp.provs[sel.prov];
+  camp.gold -= 25;
+  prov.unrest = Math.max(0, (prov.unrest || 0) - 30);
+  campLog('安抚 ' + prov.name + '，动荡 -30（现在 ' + Math.round(prov.unrest) + '）');
+  updateCampUI();
+  saveCampaign();
+}
+
+function tryCampRetreat() {
+  if (!campBattle || !camp || state !== 'battle') return;
+  if (!(camp.role === 'general' && campBattle.playerAttacks)) return;
+  const army = campBattle.atkArmy;
+  const chance = Math.min(0.85, 0.35 + (army.loyalty || 60) / 250);
+  if (Math.random() < chance) {
+    campLog('请求撤退成功，我军脱离战场');
+    campaignBattleDone('e', '撤退');
+  } else {
+    let n = 0;
+    for (const sq of playerSquads()) {
+      for (const u of sq.units) {
+        if (!u.dead && Math.random() < 0.12) { u.dead = true; n++; }
+      }
+    }
+    bannerT = 1.2; bannerText = '撤退失败！';
+    campLog('请求撤退被拒，损失 ' + n + ' 人');
+  }
+}
+
+/* ---------- 外交 ---------- */
+function openDiplo() {
+  if (!camp || state !== 'campaign') return;
+  renderDiplo();
+  $('campDiplo').classList.remove('hidden');
+}
+function closeDiplo() { $('campDiplo').classList.add('hidden'); }
+
+function renderDiplo() {
+  const box = $('diploRows');
+  box.innerHTML = '';
+  for (const k of CAMP_AI) {
+    const rel = campGetRel('p', k);
+    const row = document.createElement('div');
+    row.className = 'diplo-row';
+    const nm = document.createElement('b');
+    nm.textContent = CAMP_FACTION[k];
+    const st = document.createElement('span');
+    st.textContent = '关系 ' + rel + ' · ' + campStatus(rel) + (rel >= 60 ? '（不会进攻你）' : rel < 0 ? '（敌视你！）' : '');
+    row.appendChild(nm);
+    row.appendChild(st);
+    const gift = document.createElement('button');
+    gift.className = 'mini';
+    gift.textContent = '送礼 40金 (+25)';
+    gift.disabled = camp.gold < 40 || rel >= 100;
+    gift.addEventListener('click', () => {
+      if (!camp || camp.gold < 40) return;
+      camp.gold -= 40;
+      campSetRel('p', k, campGetRel('p', k) + 25);
+      campLog('向' + CAMP_FACTION[k] + '送礼，关系 +25');
+      renderDiplo(); updateCampUI(); saveCampaign();
+    });
+    row.appendChild(gift);
+    box.appendChild(row);
+  }
+  // 挑拨离间
+  const row = document.createElement('div');
+  row.className = 'diplo-row';
+  const nm = document.createElement('b');
+  nm.textContent = '挑拨离间';
+  row.appendChild(nm);
+  const st = document.createElement('span');
+  const s1 = document.createElement('select');
+  const s2 = document.createElement('select');
+  for (const k of CAMP_AI) {
+    for (const [sel, other] of [[s1, 'a'], [s2, 'b']]) {
+      const o = document.createElement('option');
+      o.value = k;
+      o.textContent = CAMP_FACTION[k];
+      if (k === other) o.selected = true;
+      sel.appendChild(o);
+    }
+  }
+  const ins = document.createElement('button');
+  ins.className = 'mini';
+  ins.textContent = '挑拨 50金 (-35)';
+  ins.disabled = camp.gold < 50;
+  ins.addEventListener('click', () => {
+    if (!camp || camp.gold < 50) return;
+    if (s1.value === s2.value) { campLog('请选择两个不同的国家'); return; }
+    camp.gold -= 50;
+    campSetRel(s1.value, s2.value, campGetRel(s1.value, s2.value) - 35);
+    campLog('你挑拨' + CAMP_FACTION[s1.value] + '与' + CAMP_FACTION[s2.value] + '，两国交恶');
+    renderDiplo(); updateCampUI(); saveCampaign();
+  });
+  st.appendChild(s1);
+  st.appendChild(s2);
+  st.appendChild(ins);
+  row.appendChild(st);
+  box.appendChild(row);
+}
+
+function openCampModal(title, desc, onFight, onAuto, onCancel) {
+  campModalCb = { onFight, onAuto, onCancel };
+  $('campModalTitle').textContent = title;
+  $('campModalDesc').textContent = desc;
+  $('campBtnCancel').classList.toggle('hidden', !onCancel);
+  if (onCancel) $('campBtnCancel').textContent = '取消';
+  $('campModal').classList.remove('hidden');
+}
+function closeCampModal() {
+  $('campModal').classList.add('hidden');
+  campModalCb = null;
+}
+
+function checkCampaignEnd() {
+  if (!camp) return false;
+  const n = camp.provs.filter(p => p.owner === 'p').length;
+  if (n >= CAMP_WIN) { endCampaign(true); return true; }
+  if (n <= 0) { endCampaign(false); return true; }
+  return false;
+}
+
+function endCampaign(win) {
+  if (!camp) return;
+  const t = $('campEndTitle');
+  t.textContent = win ? '霸 主' : '亡 国';
+  t.className = win ? 'win' : 'lose';
+  $('campEndSub').textContent = win
+    ? '你已掌控半数城池，称霸' + CAMP_CONTINENT + ' · 第 ' + camp.turn + ' 回合'
+    : '你的王国覆灭了 · 第 ' + camp.turn + ' 回合';
+  $('campEnd').classList.remove('hidden');
+  $('campHud').classList.add('hidden');
+  $('campPanel').classList.add('hidden');
+  $('campLogBox').classList.add('hidden');
+  $('campModal').classList.add('hidden');
+  $('campDiplo').classList.add('hidden');
+  campProcessing = false;
+  campQueue = [];
+  clearCampaignSave();
+}
+
+/* ==================== 配置界面 ==================== */
+function renderMapChips() {
+  const box = $('mapOpts');
+  box.innerHTML = '';
+  for (const mm of MAP_MODES) {
+    const b = document.createElement('button');
+    b.className = 'chip' + (config.map === mm.id ? ' on' : '');
+    b.textContent = mm.name;
+    b.addEventListener('click', () => {
+      config.map = mm.id;
+      saveConfig();
+      renderMapChips();
+    });
+    box.appendChild(b);
+  }
+}
+
+function renderStats() {
+  const box = $('typeEditor');
+  box.innerHTML = '';
+  for (const k of TYPE_KEYS) {
+    const row = document.createElement('div');
+    row.className = 'srow';
+    const nm = document.createElement('b');
+    nm.textContent = TYPES[k].name;
+    row.appendChild(nm);
+    const fields = [['hp', '血'], ['dmg', '伤'], ['speed', '速'], ['range', '程']];
+    for (const f of fields) {
+      const lab = document.createElement('label');
+      lab.textContent = f[1];
+      const inp = document.createElement('input');
+      inp.type = 'number';
+      inp.min = 1;
+      inp.value = config.stats[k][f[0]];
+      inp.addEventListener('input', () => {
+        const v = parseInt(inp.value, 10);
+        if (!isNaN(v)) {
+          config.stats[k][f[0]] = clamp(v, 1, 9999);
+          saveConfig();
+        }
+      });
+      lab.appendChild(inp);
+      row.appendChild(lab);
+    }
+    box.appendChild(row);
+  }
+}
+
+function renderArmy(team) {
+  const box = $(team === 'p' ? 'pArmy' : 'eArmy');
+  box.innerHTML = '';
+  const list = armyOf(team);
+  list.forEach((row, i) => {
+    const d = document.createElement('div');
+    d.className = 'arow';
+    const sel = document.createElement('select');
+    for (const k of TYPE_KEYS) {
+      const o = document.createElement('option');
+      o.value = k;
+      o.textContent = TYPES[k].name;
+      if (row.type === k) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.addEventListener('change', () => { row.type = sel.value; saveConfig(); });
+    const inp = document.createElement('input');
+    inp.type = 'number';
+    inp.min = 1;
+    inp.max = 24;
+    inp.value = row.n;
+    inp.addEventListener('input', () => {
+      const v = parseInt(inp.value, 10);
+      if (!isNaN(v)) { row.n = clamp(v, 1, 24); saveConfig(); }
+      updateTotals();
+    });
+    const del = document.createElement('button');
+    del.className = 'x';
+    del.textContent = '×';
+    del.title = '删除';
+    del.addEventListener('click', () => {
+      list.splice(i, 1);
+      saveConfig();
+      renderArmy(team);
+    });
+    d.appendChild(sel);
+    d.appendChild(inp);
+    d.appendChild(del);
+    box.appendChild(d);
+  });
+  updateTotals();
+}
+
+function updateTotals() {
+  const sum = t => armyOf(t).reduce((a, r) => a + (r.n | 0), 0);
+  $('pTotal').textContent = '共 ' + sum('p') + ' 人 · ' + config.player.length + ' 队';
+  $('eTotal').textContent = '共 ' + sum('e') + ' 人 · ' + config.enemy.length + ' 队';
+}
+
+function addArmyRow(team) {
+  if (armyOf(team).length >= 8) return;
+  armyOf(team).push({ type: 'inf', n: 8 });
+  saveConfig();
+  renderArmy(team);
+}
+
+function randomizeConfig() {
+  config.map = MAP_MODES[Math.floor(Math.random() * MAP_MODES.length)].id;
+  for (const team of ['p', 'e']) {
+    const cnt = 2 + Math.floor(Math.random() * 4);
+    const arr = [];
+    for (let i = 0; i < cnt; i++) {
+      arr.push({
+        type: TYPE_KEYS[Math.floor(Math.random() * TYPE_KEYS.length)],
+        n: 4 + Math.floor(Math.random() * 14)
+      });
+    }
+    if (team === 'p') config.player = arr; else config.enemy = arr;
+  }
+  saveConfig();
+  renderSetup();
+}
+
+function renderSetup() {
+  renderModeChips();
+  renderSiegeOpts();
+  renderCampOpts();
+  renderMapChips();
+  renderStats();
+  renderArmy('p');
+  renderArmy('e');
+  $('setupTip').textContent = '最多 8 支部队 · 每支 1~24 人';
+}
+
+function renderModeChips() {
+  const box = $('modeOpts');
+  box.innerHTML = '';
+  [['field', '野战'], ['siege', '攻城战'], ['campaign', '国家乱战']].forEach(pair => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (config.mode === pair[0] ? ' on' : '');
+    b.textContent = pair[1];
+    b.addEventListener('click', () => {
+      config.mode = pair[0];
+      saveConfig();
+      renderSetup();
+    });
+    box.appendChild(b);
+  });
+  $('siegeOpts').classList.toggle('hidden', config.mode !== 'siege');
+  $('campOpts').classList.toggle('hidden', config.mode !== 'campaign');
+}
+
+function renderCampOpts() {
+  if (config.mode !== 'campaign') return;
+  const box = $('campRoleOpts');
+  box.innerHTML = '';
+  [['emperor', '皇帝'], ['general', '将军']].forEach(pair => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (config.camp.role === pair[0] ? ' on' : '');
+    b.textContent = pair[1];
+    b.addEventListener('click', () => {
+      config.camp.role = pair[0];
+      saveConfig();
+      renderCampOpts();
+    });
+    box.appendChild(b);
+  });
+  const cont = $('btnCampContinue');
+  if (cont) cont.classList.toggle('hidden', !hasCampaignSave());
+}
+
+function renderSiegeOpts() {
+  if (config.mode !== 'siege') return;
+  const sideBox = $('sideOpts');
+  sideBox.innerHTML = '';
+  [['attack', '攻方'], ['defend', '守方']].forEach(pair => {
+    const b = document.createElement('button');
+    b.className = 'chip' + (config.siege.side === pair[0] ? ' on' : '');
+    b.textContent = pair[1];
+    b.addEventListener('click', () => {
+      config.siege.side = pair[0];
+      saveConfig();
+      renderSiegeOpts();
+    });
+    sideBox.appendChild(b);
+  });
+  const bind = (id, key, min, max) => {
+    const el = $(id);
+    el.value = config.siege[key];
+    el.oninput = () => {
+      const v = parseInt(el.value, 10);
+      if (!isNaN(v)) { config.siege[key] = clamp(v, min, max); saveConfig(); }
+    };
+  };
+  bind('sHoldTime', 'holdTime', 30, 900);
+  bind('sGates', 'gates', 2, 4);
+  bind('sReinfAtk', 'reinfAttack', 0, 50);
+  bind('sReinfDef', 'reinfDefend', 0, 50);
+}
+
+function openSetup() {
+  state = 'menu';
+  renderSetup();
+  showCampHud(false);
+  $('campEnd').classList.add('hidden');
+  $('campModal').classList.add('hidden');
+  $('campDiplo').classList.add('hidden');
+  $('prep').classList.add('hidden');
+  $('result').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+}
+
+$('btnAgain').addEventListener('click', startBattle);
+$('btnCfg').addEventListener('click', openSetup);
+$('btnGo').addEventListener('click', () => {
+  if (config.mode === 'campaign') {
+    saveConfig();
+    startCampaign(config.camp.role);
+    return;
+  }
+  if (!config.player.length || !config.enemy.length) {
+    $('setupTip').textContent = '双方至少各需要 1 支部队';
+    return;
+  }
+  saveConfig();
+  startBattle();
+});
+$('btnRandCfg').addEventListener('click', randomizeConfig);
+$('pAdd').addEventListener('click', () => addArmyRow('p'));
+$('eAdd').addEventListener('click', () => addArmyRow('e'));
+$('btnRam').addEventListener('click', tryPlayerRam);
+$('btnFire').addEventListener('click', togglePlayerFire);
+$('btnLadder').addEventListener('click', () => {
+  if (state === 'battle' && siege && siege.attackerTeam === 'p' && siege.ladderCd <= 0 && !siege.ladderMode) {
+    siege.ladderMode = true;
+    bannerT = 1.0; bannerText = '点击西侧城墙架设云梯';
+  }
+});
+$('btnCat').addEventListener('click', tryCatapult);
+$('btnScout').addEventListener('click', doScout);
+$('btnAssassin').addEventListener('click', doAssassinate);
+$('btnSiegeGo').addEventListener('click', beginSiege);
+$('btnTimeSlow').addEventListener('click', () => stepTimeScale(-1));
+$('btnTimeFast').addEventListener('click', () => stepTimeScale(1));
+$('btnEndTurn').addEventListener('click', campEndTurn);
+$('btnRecruit').addEventListener('click', campRecruit);
+$('btnReinforce').addEventListener('click', campAskReinforce);
+$('btnReward').addEventListener('click', campReward);
+$('btnPacify').addEventListener('click', campPacify);
+$('btnDiplo').addEventListener('click', openDiplo);
+$('diploClose').addEventListener('click', closeDiplo);
+$('btnCampContinue').addEventListener('click', () => { loadCampaign(); });
+$('btnCampClear').addEventListener('click', () => {
+  clearCampaignSave();
+  renderCampOpts();
+  $('setupTip').textContent = '战役存档已清除';
+});
+$('btnCampRetreat').addEventListener('click', tryCampRetreat);
+$('campBtnFight').addEventListener('click', () => {
+  const cb = campModalCb;
+  closeCampModal();
+  if (cb && cb.onFight) cb.onFight();
+});
+$('campBtnAuto').addEventListener('click', () => {
+  const cb = campModalCb;
+  closeCampModal();
+  if (cb && cb.onAuto) cb.onAuto();
+});
+$('campBtnCancel').addEventListener('click', () => {
+  const cb = campModalCb;
+  closeCampModal();
+  if (cb && cb.onCancel) cb.onCancel();
+});
+$('campEndAgain').addEventListener('click', () => startCampaign(camp ? camp.role : 'emperor'));
+$('campEndMenu').addEventListener('click', openSetup);
+
+loadConfig();
+renderSetup();
+$('setup').classList.remove('hidden');
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
