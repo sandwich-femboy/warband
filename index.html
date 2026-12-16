@@ -108,6 +108,8 @@
     font-size: 13px; color: #cfd9e8; }
   #campArmyName { font-weight: 700; color: #9fd0ff; margin-bottom: 4px; }
   #campArmyGeneral { font-size: 12px; color: #ffd166; min-height: 16px; margin-bottom: 2px; }
+  #campGarrison { font-size: 12px; color: #9fd0ff; min-height: 16px; margin-bottom: 2px; }
+  #campPanel .row { flex-wrap: wrap; }
   #campArmyTroops { font-size: 12px; color: #b6c4d8; min-height: 16px; margin-bottom: 2px; }
   #campEvent { position: fixed; top: 72px; left: 50%; transform: translateX(-50%); z-index: 9; max-width: 720px;
     background: rgba(14, 22, 32, 0.92); border: 1px solid rgba(255, 209, 102, 0.45); border-radius: 10px;
@@ -192,6 +194,7 @@
 <div id="campPanel" class="hidden">
   <div id="campArmyName">点击地图上的己方部队</div>
   <div id="campArmyGeneral"></div>
+  <div id="campGarrison"></div>
   <div id="campArmyTroops"></div>
   <div class="row">
     <button id="btnRecruit" class="mini">征兵 -30 金</button>
@@ -199,6 +202,8 @@
     <button id="btnReward" class="mini">赏赐 -20 金</button>
     <button id="btnPacify" class="mini">安抚 -25 金</button>
     <button id="btnRepair" class="mini">修城门</button>
+    <button id="btnGarrison" class="mini">分兵驻守</button>
+    <button id="btnTakeGarrison" class="mini">收编守军</button>
   </div>
 </div>
 <div id="campLogBox" class="hidden"></div>
@@ -253,6 +258,7 @@
         <p class="note">皇帝：统管全国军队与金币 · 将军：只带一军，可求援 / 撤退</p>
         <p class="note">每支部队每回合可攻击 1 次；在己方城市间移动不限次数</p>
         <p class="note">攻城战后城门会受损（影响下次防守），可花金币重修</p>
+        <p class="note">城市有城防军，选中部队后可「分兵驻守」加强防御</p>
         <div class="row" style="margin-top:8px">
           <button class="mini" id="btnCampContinue">继续上次战役</button>
           <button class="mini" id="btnCampClear">清除存档</button>
@@ -2679,6 +2685,7 @@ function genCampaignWorld() {
       owner: owner[i], orig: owner[i], terr, weather,
       fort, city: fort >= 2, capital: isCap, income,
       gates: clamp(2 + fort, 2, 4), unrest: 0,
+      garrison: [{ type: 'inf', n: 2 + fort * 2 }, { type: 'arch', n: 1 + fort }],
       neigh: Object.keys(adj[i]).map(Number)
     });
   }
@@ -2764,6 +2771,22 @@ function campDefArmyAt(provIdx, owner) {
   }
   return null;
 }
+function campGarrisonOf(prov) {
+  if (!prov.garrison) prov.garrison = [];
+  return prov.garrison;
+}
+function campMergeTroops(a, b) {
+  const out = campCloneTroops(a || []);
+  for (const t of (b || [])) campAddTroops(out, t.type, t.n);
+  return out;
+}
+function campDefTroopsOf(prov) {
+  const g = campCloneTroops(prov.garrison || []);
+  const arm = campDefArmyAt(prov.i, prov.owner);
+  const all = arm ? campMergeTroops(g, arm.troops) : g;
+  if (!all.length) return campMilitia(prov.owner);
+  return all;
+}
 function campRemoveArmy(a) {
   const i = camp.armies.indexOf(a);
   if (i >= 0) camp.armies.splice(i, 1);
@@ -2828,7 +2851,14 @@ function loadCampaign() {
     if (!o || o.v !== 4 || !o.camp || !o.camp.provs || !o.camp.armies || !o.camp.tiles || !o.camp.cityAt) return false;
     camp = o.camp;
     if (!camp.rel) camp.rel = {};
+    for (const p of camp.provs) {
+      if (!p.garrison) {
+        const f = p.fort || 0;
+        p.garrison = [{ type: 'inf', n: 2 + f * 2 }, { type: 'arch', n: 1 + f }];
+      }
+    }
     camp.sel = null;
+    camp.viewProv = null;
     campBattle = null; campQueue = []; campProcessing = false; campCfgBackup = null; campAutoAll = false;
     state = 'campaign';
     siege = null; castle = null; squads = []; arrows = []; particles = []; selected = [];
@@ -2851,7 +2881,7 @@ function startCampaign(role) {
   camp = {
     v: 4,
     role: role === 'general' ? 'general' : 'emperor',
-    turn: 1, gold: 200, provs: w.provs, armies: w.armies, sel: null, log: [], reinfUsed: false,
+    turn: 1, gold: 200, provs: w.provs, armies: w.armies, sel: null, viewProv: null, log: [], reinfUsed: false,
     rel: w.rel, tiles: w.tiles, cityAt: w.cityAt, seed: w.seed
   };
   if (camp.role === 'emperor') {
@@ -2873,6 +2903,7 @@ function startCampaign(role) {
   updateCampUI();
   campLog('战役开始：你执掌' + CAMP_FACTION.p + '（' + (camp.role === 'emperor' ? '皇帝' : '将军') + '）');
   campLog('规则：每支部队每回合可攻击 1 次，己方境内移动不限');
+  campLog('提示：点击城市可查看守军；选中部队可「分兵驻守」/「收编守军」');
   saveCampaign();
 }
 
@@ -2903,12 +2934,10 @@ function updateCampUI() {
   $('campRole').textContent = camp.role === 'emperor' ? '皇帝' : '将军';
   $('btnDiplo').classList.toggle('hidden', camp.role !== 'emperor');
   const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
-  if (!sel || campTroopCount(sel.troops) <= 0) {
-    $('campArmyName').textContent = '点击地图上的己方部队';
-    $('campArmyGeneral').textContent = '';
-    $('campArmyTroops').textContent = '';
-  } else {
-    const prov = camp.provs[sel.prov];
+  const viewProv = (!sel && camp.viewProv != null) ? camp.provs[camp.viewProv] : null;
+  const prov = sel ? camp.provs[sel.prov] : viewProv;
+  const hasSel = sel && campTroopCount(sel.troops) > 0;
+  if (hasSel) {
     $('campArmyName').textContent = sel.name + ' · ' + prov.name + '（' + campProvLabel(prov) + '）' +
       ((prov.gateDmg || 0) > 0 ? ' · 城门完好 ' + Math.max(0, 100 - Math.round(prov.gateDmg)) + '%' : '') +
       (sel.moved ? '（已攻击 · 仍可在我方移动）' : '');
@@ -2922,16 +2951,38 @@ function updateCampUI() {
     }
     $('campArmyGeneral').textContent = gtxt;
     $('campArmyTroops').textContent = sel.troops.map(t => TYPES[t.type].name + '×' + t.n).join('  ');
+    const gn = campTroopCount(prov.garrison || []);
+    $('campGarrison').textContent = '城防军 ' + gn + ' 人' +
+      (gn ? '：' + (prov.garrison || []).map(t => TYPES[t.type].name + '×' + t.n).join('  ') : '（可用「分兵驻守」加强）');
+  } else if (viewProv) {
+    $('campArmyName').textContent = viewProv.name + ' · ' + CAMP_FACTION[viewProv.owner] + '（' + campProvLabel(viewProv) + '）';
+    $('campArmyGeneral').textContent = '城防等级 ' + (viewProv.fort || 0) + ' · 城门完好 ' +
+      Math.max(0, 100 - Math.round(viewProv.gateDmg || 0)) + '% · 动荡 ' + Math.round(viewProv.unrest || 0) +
+      ' · 收入 ' + (viewProv.income || 0);
+    $('campGarrison').textContent = (viewProv.garrison || []).length
+      ? '守军：' + viewProv.garrison.map(t => TYPES[t.type].name + '×' + t.n).join('  ') + '（共 ' + campTroopCount(viewProv.garrison) + ' 人）'
+      : '守军：空（仅民兵 6 人）';
+    $('campArmyTroops').textContent = viewProv.owner === 'p'
+      ? '可花金币修城门 / 安抚；点击己方部队可调动'
+      : '选中我方部队后点击此城可进攻（守军共 ' + campTroopCount(campDefTroopsOf(viewProv)) + ' 人）';
+  } else {
+    $('campArmyName').textContent = '点击地图上的己方部队或城市';
+    $('campArmyGeneral').textContent = '';
+    $('campGarrison').textContent = '';
+    $('campArmyTroops').textContent = '';
   }
-  $('btnRecruit').disabled = !sel || camp.gold < 30;
+  const myProv = prov && prov.owner === 'p';
+  $('btnRecruit').disabled = !hasSel || camp.gold < 30;
   $('btnReinforce').classList.toggle('hidden', camp.role !== 'general');
-  $('btnReinforce').disabled = camp.reinfUsed || !sel;
+  $('btnReinforce').disabled = camp.reinfUsed || !hasSel;
   $('btnReward').classList.toggle('hidden', camp.role !== 'emperor');
-  $('btnReward').disabled = !sel || camp.gold < 20;
-  $('btnPacify').disabled = !sel || camp.gold < 25;
-  const gd = sel ? (camp.provs[sel.prov].gateDmg || 0) : 0;
-  $('btnRepair').disabled = !sel || gd <= 0 || camp.gold < campRepairCost(gd);
+  $('btnReward').disabled = !hasSel || camp.gold < 20;
+  $('btnPacify').disabled = !myProv || camp.gold < 25;
+  const gd = myProv ? (prov.gateDmg || 0) : 0;
+  $('btnRepair').disabled = !myProv || gd <= 0 || camp.gold < campRepairCost(gd);
   $('btnRepair').textContent = '修城门' + (gd > 0 ? ' -' + campRepairCost(gd) + ' 金' : '');
+  $('btnGarrison').disabled = !hasSel || !myProv || campTroopCount(sel.troops) <= 1;
+  $('btnTakeGarrison').disabled = !hasSel || !myProv || campTroopCount(prov ? (prov.garrison || []) : []) <= 0;
 }
 
 function renderCampaign() {
@@ -2993,6 +3044,13 @@ function renderCampaign() {
       ctx.lineWidth = 3.5;
       ctx.stroke();
     }
+    if (!sel && camp.viewProv === p.i) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 26, 0, TAU);
+      ctx.strokeStyle = 'rgba(255, 255, 255, ' + (0.5 + 0.3 * pulse) + ')';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
     // 城市点
     ctx.beginPath();
     ctx.arc(p.x, p.y, p.capital ? 8 : 6, 0, TAU);
@@ -3013,10 +3071,12 @@ function renderCampaign() {
     ctx.font = '600 13px "PingFang SC", sans-serif';
     const ti = CAMP_TERRAIN[p.terr] || CAMP_TERRAIN.plain;
     const wi = CAMP_WEATHER[p.weather] || CAMP_WEATHER.clear;
+    const garN = campTroopCount(p.garrison || []);
+    const label2 = ti.ch + ' ' + wi.ch + (garN > 0 ? ' · 守' + garN : '');
     ctx.lineWidth = 3;
-    ctx.strokeText(ti.ch + ' ' + wi.ch, p.x, p.y + 18);
+    ctx.strokeText(label2, p.x, p.y + 18);
     ctx.fillStyle = 'rgba(222, 230, 200, 0.92)';
-    ctx.fillText(ti.ch + ' ' + wi.ch, p.x, p.y + 18);
+    ctx.fillText(label2, p.x, p.y + 18);
     // 叛乱提示
     if (p.owner === 'p' && p.unrest > 30) {
       ctx.font = '700 14px "PingFang SC", sans-serif';
@@ -3066,7 +3126,11 @@ function campaignClick(e) {
     const here = camp.armies.filter(a => a.prov === pi && a.yours && campTroopCount(a.troops) > 0);
     if (here.length) {
       camp.sel = here[0].id;
+      camp.viewProv = null;
       campLog('选中 ' + here[0].name);
+      updateCampUI();
+    } else {
+      camp.viewProv = (camp.viewProv === pi) ? null : pi;
       updateCampUI();
     }
     return;
@@ -3076,10 +3140,12 @@ function campaignClick(e) {
     if (here.length > 1) {
       const cur = here.findIndex(a => a.id === camp.sel);
       camp.sel = here[(cur + 1) % here.length].id;
+      camp.viewProv = null;
       updateCampUI();
       return;
     }
     camp.sel = null;
+    camp.viewProv = pi;
     updateCampUI();
     return;
   }
@@ -3097,7 +3163,13 @@ function campaignClick(e) {
 function campOpenAttack(army, pi) {
   const prov = camp.provs[pi];
   const defArmy = campDefArmyAt(pi, prov.owner);
-  const defTroops = defArmy ? campCloneTroops(defArmy.troops) : campMilitia(prov.owner);
+  const gcnt = campTroopCount(prov.garrison || []);
+  const defTroops = campDefTroopsOf(prov);
+  let defDesc;
+  if (defArmy && gcnt) defDesc = '城防军 ' + gcnt + ' + ' + defArmy.name + ' ' + campTroopCount(defArmy.troops);
+  else if (defArmy) defDesc = defArmy.name + ' ' + campTroopCount(defArmy.troops);
+  else if (gcnt) defDesc = '城防军 ' + gcnt;
+  else defDesc = '城防民兵';
   const b = {
     playerAttacks: true, provIdx: pi, atkArmy: army, defArmy,
     atkTroops: campCloneTroops(army.troops), defTroops,
@@ -3106,7 +3178,7 @@ function campOpenAttack(army, pi) {
   openCampModal(
     '进攻 ' + prov.name + ' · ' + CAMP_FACTION[prov.owner],
     '我军 ' + campTroopCount(b.atkTroops) + ' 人（将领 ' + (army.gname || '—') + '）｜ 守军 ' + campTroopCount(b.defTroops) + ' 人（' +
-      (defArmy ? defArmy.name : '城防民兵') + '）· ' + campProvLabel(prov) +
+      defDesc + '）· ' + campProvLabel(prov) +
       ' 防御 ×' + campTerrDef(prov).toFixed(2) +
       ((prov.gateDmg || 0) > 0 ? ' ｜ 城门完好 ' + Math.max(0, 100 - Math.round(prov.gateDmg)) + '%' : ''),
     () => { army.moved = true; beginCampBattle(b); },
@@ -3160,6 +3232,7 @@ function applyCampBattleResult(attackerWon, atkSurv, defSurv, b) {
     prov.owner = atk.owner;
     campMapDirty = true;
     prov.unrest = Math.min(100, (prov.unrest || 0) + 30);
+    prov.garrison = [];
     atk.troops = atkSurv.length ? atkSurv : [{ type: 'inf', n: 1 }];
     atk.prov = b.provIdx;
     if (def) campRemoveArmy(def);
@@ -3172,9 +3245,25 @@ function applyCampBattleResult(attackerWon, atkSurv, defSurv, b) {
   } else {
     atk.troops = atkSurv;
     if (!atkSurv.length) campRemoveArmy(atk);
+    // 幸存守军按开战前的 城防军 : 驻城部队 比例分配
+    const gCnt = campTroopCount(prov.garrison || []);
     if (def) {
-      def.troops = defSurv;
-      if (!defSurv.length) campRemoveArmy(def);
+      const aCnt = campTroopCount(def.troops) || 0;
+      const tot = gCnt + aCnt;
+      const ratio = tot > 0 ? aCnt / tot : 1;
+      const armyPart = [];
+      const garPart = [];
+      for (const t of defSurv) {
+        const an = Math.round(t.n * ratio);
+        if (an > 0) armyPart.push({ type: t.type, n: an });
+        const gn = t.n - an;
+        if (gn > 0) garPart.push({ type: t.type, n: gn });
+      }
+      def.troops = armyPart;
+      if (!armyPart.length) campRemoveArmy(def);
+      prov.garrison = garPart;
+    } else {
+      prov.garrison = campCloneTroops(defSurv);
     }
     campLog(prov.name + ' 守住了，' + atk.name + ' 败退');
   }
@@ -3312,6 +3401,7 @@ function campEndTurn() {
   campProcessing = true;
   campAutoAll = false;
   camp.sel = null;
+  camp.viewProv = null;
   campQueue = [];
   campAiPhase();
   campAfterAi();
@@ -3331,15 +3421,14 @@ function campAiPhase() {
       let best = targets[0], bestDef = Infinity;
       for (const ti of targets) {
         const prow = camp.provs[ti];
-        const da = campDefArmyAt(ti, prow.owner);
-        const p = campPower(da ? da.troops : campMilitia(prow.owner)) * campTerrDef(prow);
+        const p = campPower(campDefTroopsOf(prow)) * campTerrDef(prow);
         if (p < bestDef) { bestDef = p; best = ti; }
       }
       const need = army.owner === 'r' ? 0.5 : 0.65;
       if (campPower(army.troops) < bestDef * need) { army.moved = true; continue; }
       const prov = camp.provs[best];
       const defArmy = campDefArmyAt(best, prov.owner);
-      const defTroops = defArmy ? campCloneTroops(defArmy.troops) : campMilitia(prov.owner);
+      const defTroops = campDefTroopsOf(prov);
       army.moved = true;
       const b = {
         playerAttacks: false, provIdx: best, atkArmy: army, defArmy,
@@ -3739,12 +3828,20 @@ function campReward() {
   saveCampaign();
 }
 
+function campActionProv() {
+  if (!camp) return null;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (sel) return camp.provs[sel.prov];
+  if (camp.viewProv != null && camp.viewProv >= 0) return camp.provs[camp.viewProv];
+  return null;
+}
+
 function campPacify() {
   if (!camp || state !== 'campaign') return;
-  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
-  if (!sel) { campLog('先选中一支部队'); return; }
+  const prov = campActionProv();
+  if (!prov) { campLog('先选中一支部队或城市'); return; }
+  if (prov.owner !== 'p') { campLog('只能安抚我方城市'); return; }
   if (camp.gold < 25) { campLog('金币不足'); return; }
-  const prov = camp.provs[sel.prov];
   camp.gold -= 25;
   prov.unrest = Math.max(0, (prov.unrest || 0) - 30);
   campLog('安抚 ' + prov.name + '，动荡 -30（现在 ' + Math.round(prov.unrest) + '）');
@@ -3756,9 +3853,9 @@ function campRepairCost(dmg) { return Math.max(10, Math.ceil((dmg || 0) * 0.3));
 
 function campRepairGates() {
   if (!camp || state !== 'campaign') return;
-  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
-  if (!sel) { campLog('先选中一支部队'); return; }
-  const prov = camp.provs[sel.prov];
+  const prov = campActionProv();
+  if (!prov) { campLog('先选中一支部队或城市'); return; }
+  if (prov.owner !== 'p') { campLog('只能修缮我方城市'); return; }
   const dmg = Math.round(prov.gateDmg || 0);
   if (dmg <= 0) { campLog(prov.name + ' 城门完好，无需修缮'); return; }
   const cost = campRepairCost(dmg);
@@ -3766,6 +3863,58 @@ function campRepairGates() {
   camp.gold -= cost;
   prov.gateDmg = 0;
   campLog(prov.name + ' 城门已重修（花费 ' + cost + ' 金）');
+  updateCampUI();
+  saveCampaign();
+}
+
+function campSendGarrison() {
+  if (!camp || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队'); return; }
+  const prov = camp.provs[sel.prov];
+  if (prov.owner !== 'p') { campLog('只能在我方城市驻守'); return; }
+  if (campTroopCount(sel.troops) <= 1) { campLog(sel.name + ' 兵力太少，无法分兵'); return; }
+  const keep = [], out = [];
+  let moved = 0;
+  for (const t of sel.troops) {
+    const mv = Math.floor(t.n / 2);
+    if (mv > 0) { out.push({ type: t.type, n: mv }); moved += mv; }
+    if (t.n - mv > 0) keep.push({ type: t.type, n: t.n - mv });
+  }
+  if (!moved) {
+    const t = sel.troops[0];
+    out.push({ type: t.type, n: 1 });
+    moved = 1;
+    if (t.n - 1 > 0) keep.push({ type: t.type, n: t.n - 1 });
+  }
+  sel.troops = keep;
+  const g = campGarrisonOf(prov);
+  for (const t of out) campAddTroops(g, t.type, t.n);
+  campLog('分兵驻守：' + prov.name + ' 城防军 +' + moved + '（现 ' + campTroopCount(g) + ' 人）');
+  if (!sel.troops.length) { campRemoveArmy(sel); camp.sel = null; }
+  updateCampUI();
+  saveCampaign();
+}
+
+function campTakeGarrison() {
+  if (!camp || state !== 'campaign') return;
+  const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
+  if (!sel) { campLog('先选中一支部队'); return; }
+  const prov = camp.provs[sel.prov];
+  if (prov.owner !== 'p') { campLog('只能在我方城市收编'); return; }
+  const g = campGarrisonOf(prov);
+  if (!g.length) { campLog('这里没有城防军'); return; }
+  const CAP = 24;
+  let moved = 0;
+  for (const t of g) {
+    const cur = sel.troops.find(x => x.type === t.type);
+    const have = cur ? cur.n : 0;
+    const take = Math.max(0, Math.min(t.n, CAP - have));
+    if (take > 0) { campAddTroops(sel.troops, t.type, take); t.n -= take; moved += take; }
+  }
+  prov.garrison = g.filter(t => t.n > 0);
+  if (!moved) { campLog(sel.name + ' 编制已满，收编不了更多'); return; }
+  campLog('收编城防军：' + sel.name + ' +' + moved + ' 人');
   updateCampUI();
   saveCampaign();
 }
@@ -4150,6 +4299,8 @@ $('btnReinforce').addEventListener('click', campAskReinforce);
 $('btnReward').addEventListener('click', campReward);
 $('btnPacify').addEventListener('click', campPacify);
 $('btnRepair').addEventListener('click', campRepairGates);
+$('btnGarrison').addEventListener('click', campSendGarrison);
+$('btnTakeGarrison').addEventListener('click', campTakeGarrison);
 $('btnDiplo').addEventListener('click', openDiplo);
 $('diploClose').addEventListener('click', closeDiplo);
 $('btnCampContinue').addEventListener('click', () => { loadCampaign(); });
