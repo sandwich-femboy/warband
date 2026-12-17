@@ -137,6 +137,16 @@
   #campDiplo .diplo-row select { margin: 0 4px 0 0; background: rgba(10, 16, 24, .9); color: #e8eef7;
     border: 1px solid rgba(120, 170, 230, .3); border-radius: 7px; padding: 4px 6px; font-size: 12px; font-family: inherit; }
   #campDiplo .note { max-width: 700px; text-align: center; font-size: 12px; color: #8fa3ba; }
+  #campBuild h2 { margin: 0; font-size: 26px; color: #ffd166; letter-spacing: .14em; }
+  #campBuild #buildRows { display: flex; flex-direction: column; gap: 8px; width: min(760px, 92vw); }
+  #campBuild .build-row { display: flex; align-items: center; gap: 14px; min-width: 0;
+    background: rgba(14, 22, 32, .82); border: 1px solid rgba(120, 170, 230, .24);
+    border-radius: 10px; padding: 9px 14px; font-size: 13px; color: #cfd9e8; }
+  #campBuild .build-row b { color: #ffd166; width: 70px; flex: none; }
+  #campBuild .build-row span { flex: 1; color: #9fb0c6; font-size: 12px; }
+  #campBuild .build-row .mini { margin-top: 0; }
+  #campBuild .build-row .mini:disabled { opacity: .4; cursor: default; }
+  #campBuild .note { max-width: 760px; text-align: center; font-size: 12px; color: #9fb0c6; }
   #sMods { font-size: 11px; color: #ffd166; margin-top: 2px; }
   #sReinf { font-size: 11px; color: #9fe6a0; margin-top: 1px; }
 </style>
@@ -204,6 +214,7 @@
     <button id="btnRepair" class="mini">修城门</button>
     <button id="btnGarrison" class="mini">分兵驻守</button>
     <button id="btnTakeGarrison" class="mini">收编守军</button>
+    <button id="btnBuild" class="mini">建设</button>
   </div>
 </div>
 <div id="campLogBox" class="hidden"></div>
@@ -236,6 +247,13 @@
   <button class="btn ghost" id="diploClose">关闭</button>
 </div>
 
+<div class="overlay hidden" id="campBuild">
+  <h2>城 市 建 设</h2>
+  <p class="note" id="buildInfo"></p>
+  <div id="buildRows"></div>
+  <button class="btn ghost" id="buildClose">关闭</button>
+</div>
+
 <div class="overlay" id="setup">
   <h1>列 阵</h1>
   <p class="sub2">战前配置 · 自由搭配</p>
@@ -259,6 +277,7 @@
         <p class="note">每支部队每回合可攻击 1 次；在己方城市间移动不限次数</p>
         <p class="note">攻城战后城门会受损（影响下次防守），可花金币重修</p>
         <p class="note">城市有城防军，选中部队后可「分兵驻守」加强防御</p>
+        <p class="note">城市有建筑（兵营/市场/民居/粮仓/城墙）、人口与补给线（离首都或粮仓超过 3 格会断补给）</p>
         <div class="row" style="margin-top:8px">
           <button class="mini" id="btnCampContinue">继续上次战役</button>
           <button class="mini" id="btnCampClear">清除存档</button>
@@ -2342,6 +2361,13 @@ const CAMP_NAME_C = ['城', '堡', '镇', '关', '港', '村', '集', '寨', '�
 const CAMP_AI = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
 const CAMP_GEN_XING = ['凌', '霍', '白', '风', '叶', '林', '秦', '楚', '燕', '韩', '沈', '顾', '洛', '苏', '谢', '陆', '江', '温', '裴', '卫'];
 const CAMP_GEN_MING = ['霜', '锋', '云', '岳', '川', '然', '青', '岚', '骁', '宁', '雪', '铭', '霄', '澜', '皓', '瑾', '衡', '策', '瑜', '珩'];
+const CAMP_BUILDINGS = {
+  barracks: { name: '兵营', cost: 50, desc: '征兵只需 20 金，且每次多征 2 人' },
+  market: { name: '市场', cost: 60, desc: '本城收入 +50%' },
+  housing: { name: '民居', cost: 45, desc: '人口上限 +250，人口增长 +40%' },
+  granary: { name: '粮仓', cost: 45, desc: '本城成为补给源（补给半径 3 格）' },
+  walls: { name: '城墙', cost: 55, desc: '城防 ×1.15，城门血量 +25%' }
+};
 
 let camp = null;
 let campBattle = null;
@@ -2685,6 +2711,8 @@ function genCampaignWorld() {
       owner: owner[i], orig: owner[i], terr, weather,
       fort, city: fort >= 2, capital: isCap, income,
       gates: clamp(2 + fort, 2, 4), unrest: 0,
+      pop: Math.min(900 + fort * 150, Math.round(260 + fort * 120 + (isCap ? 220 : 0) + rnd() * 140)),
+      building: (owner[i] !== 'p' && rnd() < 0.22) ? (rnd() < 0.5 ? 'market' : 'walls') : null,
       garrison: [{ type: 'inf', n: 2 + fort * 2 }, { type: 'arch', n: 1 + fort }],
       neigh: Object.keys(adj[i]).map(Number)
     });
@@ -2812,7 +2840,7 @@ function campApplyLoss(troops, frac) {
 }
 function campTerrDef(prov) {
   const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
-  return t.def * (1.08 + 0.06 * (prov.fort || 0));
+  return t.def * (1.08 + 0.06 * (prov.fort || 0)) * (prov.building === 'walls' ? 1.15 : 1);
 }
 function campWeatherMods(prov) {
   const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
@@ -2823,6 +2851,46 @@ function campProvLabel(prov) {
   const t = CAMP_TERRAIN[prov.terr] || CAMP_TERRAIN.plain;
   const w = CAMP_WEATHER[prov.weather] || CAMP_WEATHER.clear;
   return t.name + '·' + w.name;
+}
+function campPopCap(p) {
+  return 900 + (p.fort || 0) * 150 + (p.building === 'housing' ? 250 : 0);
+}
+function campPopGrowth(p) {
+  const cap = campPopCap(p);
+  const mul = p.building === 'housing' ? 1.4 : 1;
+  const unrestMul = 1 - (p.unrest || 0) / 250;
+  return Math.max(1, Math.round(cap * 0.02 * mul * unrestMul));
+}
+function campCityIncome(p) {
+  let v = p.income || 0;
+  if (p.building === 'market') v = Math.round(v * 1.5);
+  v += Math.floor((p.pop || 0) / 150);
+  return v;
+}
+function campSupplySource(prov) {
+  return !!prov.capital || prov.building === 'granary';
+}
+function campSupplyDistance(army) {
+  const owner = army.owner;
+  const dist = {};
+  const q = [];
+  for (const p of camp.provs) {
+    if (p.owner === owner && campSupplySource(p)) { dist[p.i] = 0; q.push(p.i); }
+  }
+  if (!q.length) return 999;
+  let head = 0;
+  while (head < q.length) {
+    const u = q[head++];
+    if (u === army.prov) return dist[u];
+    for (const v of campProvNeighbors(u)) {
+      if (dist[v] == null && camp.provs[v].owner === owner) { dist[v] = dist[u] + 1; q.push(v); }
+    }
+  }
+  return 999;
+}
+function campArmySupplied(army) {
+  if (!army || army.owner !== 'p') return true;
+  return campSupplyDistance(army) <= 3;
 }
 function campView() {
   const s = Math.min(CW / CAMP_W, CH / CAMP_H) * 0.94;
@@ -2856,6 +2924,8 @@ function loadCampaign() {
         const f = p.fort || 0;
         p.garrison = [{ type: 'inf', n: 2 + f * 2 }, { type: 'arch', n: 1 + f }];
       }
+      if (p.pop == null) p.pop = Math.round(280 + (p.fort || 0) * 120);
+      if (p.building === undefined) p.building = null;
     }
     camp.sel = null;
     camp.viewProv = null;
@@ -2922,6 +2992,7 @@ function showCampHud(on) {
     $('campEvent').classList.add('hidden');
     if (campEventTimer) { clearTimeout(campEventTimer); campEventTimer = null; }
   }
+  $('campBuild').classList.add('hidden');
 }
 
 function updateCampUI() {
@@ -2948,23 +3019,29 @@ function updateCampUI() {
       gtxt += ' · 忠诚 ' + Math.round(sel.loyalty || 60);
       if (safe) gtxt += '（亲军）';
       else if ((sel.loyalty || 60) <= 25) gtxt += ' ⚠ 降到 0 将叛逃';
+      const sd = campSupplyDistance(sel);
+      gtxt += sd <= 3 ? ' · 补给正常' : ' · ⚠ 断补给（' + (sd >= 999 ? '无补给线' : '距补给源 ' + sd + ' 格') + '）';
     }
     $('campArmyGeneral').textContent = gtxt;
     $('campArmyTroops').textContent = sel.troops.map(t => TYPES[t.type].name + '×' + t.n).join('  ');
     const gn = campTroopCount(prov.garrison || []);
     $('campGarrison').textContent = '城防军 ' + gn + ' 人' +
-      (gn ? '：' + (prov.garrison || []).map(t => TYPES[t.type].name + '×' + t.n).join('  ') : '（可用「分兵驻守」加强）');
+      (gn ? '：' + (prov.garrison || []).map(t => TYPES[t.type].name + '×' + t.n).join('  ') : '（可用「分兵驻守」加强）') +
+      ' · 建筑：' + (prov.building ? CAMP_BUILDINGS[prov.building].name : '无');
   } else if (viewProv) {
     $('campArmyName').textContent = viewProv.name + ' · ' + CAMP_FACTION[viewProv.owner] + '（' + campProvLabel(viewProv) + '）';
-    $('campArmyGeneral').textContent = '城防等级 ' + (viewProv.fort || 0) + ' · 城门完好 ' +
-      Math.max(0, 100 - Math.round(viewProv.gateDmg || 0)) + '% · 动荡 ' + Math.round(viewProv.unrest || 0) +
-      ' · 收入 ' + (viewProv.income || 0);
+    $('campArmyGeneral').textContent = '人口 ' + Math.round(viewProv.pop || 0) + '/' + campPopCap(viewProv) +
+      '（+' + campPopGrowth(viewProv) + '/回合）· 收入 ' + campCityIncome(viewProv) +
+      ' · 动荡 ' + Math.round(viewProv.unrest || 0) + ' · 城门完好 ' +
+      Math.max(0, 100 - Math.round(viewProv.gateDmg || 0)) + '% · 城防等级 ' + (viewProv.fort || 0);
     $('campGarrison').textContent = (viewProv.garrison || []).length
       ? '守军：' + viewProv.garrison.map(t => TYPES[t.type].name + '×' + t.n).join('  ') + '（共 ' + campTroopCount(viewProv.garrison) + ' 人）'
       : '守军：空（仅民兵 6 人）';
-    $('campArmyTroops').textContent = viewProv.owner === 'p'
-      ? '可花金币修城门 / 安抚；点击己方部队可调动'
-      : '选中我方部队后点击此城可进攻（守军共 ' + campTroopCount(campDefTroopsOf(viewProv)) + ' 人）';
+    $('campArmyTroops').textContent = '建筑：' + (viewProv.building
+      ? CAMP_BUILDINGS[viewProv.building].name + '（' + CAMP_BUILDINGS[viewProv.building].desc + '）'
+      : '无') + (viewProv.owner === 'p'
+      ? ' · 可点「建设」修建'
+      : ' · 守军共 ' + campTroopCount(campDefTroopsOf(viewProv)) + ' 人');
   } else {
     $('campArmyName').textContent = '点击地图上的己方部队或城市';
     $('campArmyGeneral').textContent = '';
@@ -2972,7 +3049,9 @@ function updateCampUI() {
     $('campArmyTroops').textContent = '';
   }
   const myProv = prov && prov.owner === 'p';
-  $('btnRecruit').disabled = !hasSel || camp.gold < 30;
+  const rcost = prov && prov.building === 'barracks' ? 20 : 30;
+  $('btnRecruit').disabled = !hasSel || camp.gold < rcost || !prov || (prov.pop || 0) < 6;
+  $('btnRecruit').textContent = '征兵 -' + rcost + ' 金';
   $('btnReinforce').classList.toggle('hidden', camp.role !== 'general');
   $('btnReinforce').disabled = camp.reinfUsed || !hasSel;
   $('btnReward').classList.toggle('hidden', camp.role !== 'emperor');
@@ -2983,6 +3062,7 @@ function updateCampUI() {
   $('btnRepair').textContent = '修城门' + (gd > 0 ? ' -' + campRepairCost(gd) + ' 金' : '');
   $('btnGarrison').disabled = !hasSel || !myProv || campTroopCount(sel.troops) <= 1;
   $('btnTakeGarrison').disabled = !hasSel || !myProv || campTroopCount(prov ? (prov.garrison || []) : []) <= 0;
+  $('btnBuild').disabled = !myProv;
 }
 
 function renderCampaign() {
@@ -3192,9 +3272,11 @@ function campDoAuto(b) {
   const atkLead = (b.atkArmy && b.atkArmy.lead) || 0;
   const atkSiege = (b.atkArmy && b.atkArmy.siege) || 0;
   const defLead = (b.defArmy && b.defArmy.lead) || 0;
-  const atkPow = campPower(b.atkTroops) * (1 + atkLead * 0.03) * rand(0.9, 1.1);
+  const atkSup = campArmySupplied(b.atkArmy) ? 1 : 0.72;
+  const defSup = b.defArmy ? (campArmySupplied(b.defArmy) ? 1 : 0.8) : 1;
+  const atkPow = campPower(b.atkTroops) * (1 + atkLead * 0.03) * atkSup * rand(0.9, 1.1);
   const gateFactor = 1 - Math.min(0.25, (prov.gateDmg || 0) * 0.0015);
-  const defPow = campPower(b.defTroops) * campTerrDef(prov) * (1 + defLead * 0.03) * (1 - atkSiege * 0.015) * gateFactor * 1.15 * rand(0.9, 1.1);
+  const defPow = campPower(b.defTroops) * campTerrDef(prov) * (1 + defLead * 0.03) * (1 - atkSiege * 0.015) * gateFactor * defSup * 1.15 * rand(0.9, 1.1);
   const attackerWon = atkPow > defPow;
   const total = atkPow + defPow;
   const atkLoss = attackerWon ? clamp(defPow / total, 0.1, 0.6) : 0.9;
@@ -3277,19 +3359,21 @@ function campTerrainBattle(b) {
   const atkLead = (b.atkArmy && b.atkArmy.lead) || 0;
   const atkSiege = (b.atkArmy && b.atkArmy.siege) || 0;
   const defLead = (b.defArmy && b.defArmy.lead) || 0;
+  const atkSupM = b.atkArmy ? (campArmySupplied(b.atkArmy) ? 1 : 0.82) : 1;
+  const defSupM = b.defArmy ? (campArmySupplied(b.defArmy) ? 1 : 0.85) : 1;
   const mult = Math.max(0.7, Math.min(1.45, campTerrDef(prov) * (1 - atkSiege * 0.015) * (1 + defLead * 0.015)));
   for (const sq of squads) {
     if (sq.type === 'ram') continue;
     if (sq.team !== defTeam && sq.team !== atkTeam) continue;
     const lead = sq.team === atkTeam ? atkLead : defLead;
-    const hpMult = (sq.team === defTeam ? mult : 1) * (1 + lead * 0.02);
+    const hpMult = (sq.team === defTeam ? mult : 1) * (1 + lead * 0.02) * (sq.team === atkTeam ? atkSupM : defSupM);
     for (const u of sq.units) {
       u.maxHp = Math.round(u.maxHp * hpMult);
       u.hp = u.maxHp;
       if (lead > 0) u.mul = (u.mul || 1) * (1 + lead * 0.02);
     }
   }
-  const gmult = Math.max(0.6, (1 + 0.12 * (prov.fort || 0)) * (1 - atkSiege * 0.02));
+  const gmult = Math.max(0.6, (1 + 0.12 * (prov.fort || 0)) * (1 - atkSiege * 0.02) * (prov.building === 'walls' ? 1.25 : 1));
   for (const g of allGates()) {
     if (g.ladder) continue;
     g.maxHp = Math.round(g.maxHp * gmult);
@@ -3732,7 +3816,7 @@ function campFinishTurn() {
   let inc = 0;
   for (const p of camp.provs) {
     if (p.owner !== 'p') continue;
-    inc += Math.round(p.income * (1 - (p.unrest || 0) * 0.005));
+    inc += Math.round(campCityIncome(p) * (1 - (p.unrest || 0) * 0.005));
   }
   camp.gold = Math.min(9999, camp.gold + inc);
   camp.turn++;
@@ -3750,6 +3834,12 @@ function campFinishTurn() {
   campLoyaltyTick();
   campBanditTick();
   campGrowthTick();
+  // 人口增长
+  for (const p of camp.provs) {
+    const cap = campPopCap(p);
+    if ((p.pop || 0) < cap) p.pop = Math.min(cap, Math.round((p.pop || 0) + campPopGrowth(p)));
+  }
+  campSupplyTick();
   for (const p of camp.provs) if (p.gateDmg > 0) p.gateDmg = Math.max(0, p.gateDmg - 5);
   campEventTick();
   campLog('第 ' + camp.turn + ' 回合 · 收入 +' + inc + ' 金币');
@@ -3759,19 +3849,13 @@ function campFinishTurn() {
 }
 
 function campGrowthTick() {
-  if (!camp || !camp.tiles || !camp.cityAt) return;
-  const cnt = {};
-  for (let i = 0; i < camp.tiles.length; i++) {
-    if (!camp.tiles[i]) continue;
-    const ci = camp.cityAt[i];
-    if (!ci) continue;
-    const o = camp.provs[ci - 1].owner;
-    cnt[o] = (cnt[o] || 0) + 1;
-  }
-  for (const o in cnt) {
-    const armies = camp.armies.filter(a => a.owner === o && campTroopCount(a.troops) > 0);
+  if (!camp) return;
+  const popBy = {};
+  for (const p of camp.provs) popBy[p.owner] = (popBy[p.owner] || 0) + (p.pop || 0);
+  for (const o in popBy) {
+    const armies = camp.armies.filter(a => a.owner === o && campTroopCount(a.troops) > 0 && (o !== 'p' || campArmySupplied(a)));
     if (!armies.length) continue;
-    const gain = Math.min(8, Math.floor(cnt[o] / 250));
+    const gain = Math.min(8, Math.floor(popBy[o] / 400));
     if (gain <= 0) continue;
     for (let i = 0; i < gain; i++) {
       const a = armies[Math.floor(Math.random() * armies.length)];
@@ -3785,15 +3869,35 @@ function campGrowthTick() {
   }
 }
 
+function campSupplyTick() {
+  for (const a of camp.armies) {
+    if (a.owner !== 'p' || campTroopCount(a.troops) <= 0) continue;
+    if (campArmySupplied(a)) continue;
+    const n = Math.max(1, Math.round(campTroopCount(a.troops) * 0.06));
+    a.troops = campRemoveSomeTroops(a.troops, n);
+    campLog(a.name + ' ⚠ 断补给，逃亡 ' + n + ' 人');
+    if (!a.troops.length) {
+      campRemoveArmy(a);
+      if (camp.sel === a.id) camp.sel = null;
+    }
+  }
+}
+
 function campRecruit() {
   if (!camp || state !== 'campaign') return;
   const sel = camp.sel != null ? camp.armies.find(a => a.id === camp.sel) : null;
   if (!sel) { campLog('先选中一支部队再征兵'); return; }
-  if (camp.gold < 30) { campLog('金币不足'); return; }
-  camp.gold -= 30;
-  campAddTroops(sel.troops, 'inf', 4);
+  const prov = camp.provs[sel.prov];
+  if (prov.owner !== 'p') { campLog('只能在我方城市征兵'); return; }
+  const cost = prov.building === 'barracks' ? 20 : 30;
+  if (camp.gold < cost) { campLog('金币不足（征兵需 ' + cost + ' 金）'); return; }
+  if ((prov.pop || 0) < 6) { campLog(prov.name + ' 人口不足，无法征兵'); return; }
+  camp.gold -= cost;
+  prov.pop -= 6;
+  const extra = prov.building === 'barracks' ? 2 : 0;
+  campAddTroops(sel.troops, 'inf', 4 + extra);
   campAddTroops(sel.troops, 'arch', 2);
-  campLog(sel.name + ' 征得 6 名新兵');
+  campLog(sel.name + ' 征得 ' + (6 + extra) + ' 名新兵（' + prov.name + ' 人口 -6）');
   updateCampUI();
   saveCampaign();
 }
@@ -3917,6 +4021,71 @@ function campTakeGarrison() {
   campLog('收编城防军：' + sel.name + ' +' + moved + ' 人');
   updateCampUI();
   saveCampaign();
+}
+
+function campOpenBuild() {
+  if (!camp || state !== 'campaign') return;
+  const prov = campActionProv();
+  if (!prov) { campLog('先选中一支部队或城市'); return; }
+  if (prov.owner !== 'p') { campLog('只能建设我方城市'); return; }
+  camp.buildProv = prov.i;
+  renderBuild(prov);
+  $('campBuild').classList.remove('hidden');
+}
+
+function renderBuild(prov) {
+  const info = $('buildInfo');
+  if (info) {
+    info.textContent = prov.name + ' · 人口 ' + Math.round(prov.pop || 0) + '/' + campPopCap(prov) +
+      ' · 金币 ' + camp.gold + (prov.building ? ' · 现有：' + CAMP_BUILDINGS[prov.building].name : ' · 尚无建筑');
+  }
+  const box = $('buildRows');
+  box.innerHTML = '';
+  for (const k in CAMP_BUILDINGS) {
+    const b = CAMP_BUILDINGS[k];
+    const row = document.createElement('div');
+    row.className = 'build-row';
+    const nm = document.createElement('b');
+    nm.textContent = b.name;
+    const d = document.createElement('span');
+    d.textContent = b.desc;
+    const btn = document.createElement('button');
+    btn.className = 'mini';
+    if (prov.building === k) {
+      btn.textContent = '已建成';
+      btn.disabled = true;
+    } else {
+      btn.textContent = (prov.building ? '改建 ' : '建造 ') + '-' + b.cost + '金';
+      btn.disabled = camp.gold < b.cost;
+    }
+    btn.addEventListener('click', () => campBuild(k));
+    row.appendChild(nm);
+    row.appendChild(d);
+    row.appendChild(btn);
+    box.appendChild(row);
+  }
+}
+
+function campBuild(k) {
+  if (!camp) return;
+  const prov = camp.buildProv != null ? camp.provs[camp.buildProv] : campActionProv();
+  if (!prov || prov.owner !== 'p') return;
+  const b = CAMP_BUILDINGS[k];
+  if (!b || prov.building === k) return;
+  if (camp.gold < b.cost) { campLog('金币不足（' + b.name + ' 需 ' + b.cost + ' 金）'); return; }
+  camp.gold -= b.cost;
+  const old = prov.building;
+  prov.building = k;
+  if (k === 'housing') prov.pop = Math.min(prov.pop || 0, campPopCap(prov));
+  campLog(prov.name + (old ? ' 拆除' + CAMP_BUILDINGS[old].name + '，' : ' ') + '建成' + b.name);
+  renderBuild(prov);
+  updateCampUI();
+  saveCampaign();
+}
+
+function closeBuild() {
+  $('campBuild').classList.add('hidden');
+  camp.buildProv = null;
 }
 
 function tryCampRetreat() {
@@ -4301,6 +4470,8 @@ $('btnPacify').addEventListener('click', campPacify);
 $('btnRepair').addEventListener('click', campRepairGates);
 $('btnGarrison').addEventListener('click', campSendGarrison);
 $('btnTakeGarrison').addEventListener('click', campTakeGarrison);
+$('btnBuild').addEventListener('click', campOpenBuild);
+$('buildClose').addEventListener('click', closeBuild);
 $('btnDiplo').addEventListener('click', openDiplo);
 $('diploClose').addEventListener('click', closeDiplo);
 $('btnCampContinue').addEventListener('click', () => { loadCampaign(); });
